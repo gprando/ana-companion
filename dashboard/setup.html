@@ -251,6 +251,18 @@
   </div>
 
   <div class="card">
+    <h2>🌡️ Room sensor (SmartThings)</h2>
+    <div class="field">
+      <label>SmartThings token <small style="color:var(--muted)">(account.smartthings.com/tokens → Generate new token → tick "List all devices" and "See all devices"; lasts 24 h)</small></label>
+      <input type="password" id="stToken" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+    </div>
+    <div class="field">
+      <label>Device ID <small style="color:var(--muted)">(optional — leave empty to pick the first temperature sensor)</small></label>
+      <input type="text" id="stDevice" placeholder="auto">
+    </div>
+  </div>
+
+  <div class="card">
     <h2>📷 Tapo Camera (local)</h2>
     <div class="field">
       <label>Camera IP Address <small style="color:var(--muted)">(e.g. 192.168.1.139)</small></label>
@@ -298,6 +310,8 @@ const KEYS = {
   tapoPass:           'ana_tapo_pass',
   goveeKey:           'ana_govee_key',
   goveeProxy:         'ana_govee_proxy',
+  stToken:            'ana_st_token',
+  stDevice:           'ana_st_device',
 };
 
 function loadCurrent() {
@@ -310,6 +324,7 @@ function loadCurrent() {
     { label: 'Spotify Refresh Token', key: 'ana_spotify_refreshToken' },
     { label: 'TickTick Token',        key: 'ana_ticktick_token' },
     { label: 'Govee API Key',         key: 'ana_govee_key' },
+    { label: 'SmartThings Token',     key: 'ana_st_token' },
     { label: 'Email briefing URL',    key: 'ana_gmail_script_url' },
     { label: 'Email briefing token',  key: 'ana_gmail_token' },
   ];
@@ -337,6 +352,8 @@ function loadCurrent() {
   if (localStorage.getItem('ana_govee_key'))
     document.getElementById('goveeKey').placeholder = '(saved — paste to update)';
   const goveeProxy = localStorage.getItem('ana_govee_proxy');
+  const stDev = localStorage.getItem('ana_st_device');
+  if (stDev) document.getElementById('stDevice').placeholder = '✓ using: ' + (localStorage.getItem('ana_st_device_label') || stDev);
   if (goveeProxy) document.getElementById('goveeProxy').placeholder = '✓ saved: ' + goveeProxy;
 }
 
@@ -358,6 +375,8 @@ function saveTokens() {
     tapoPass:           document.getElementById('tapoPass').value.trim(),
     goveeKey:           document.getElementById('goveeKey').value.trim(),
     goveeProxy:         document.getElementById('goveeProxy').value.trim(),
+    stToken:            document.getElementById('stToken').value.trim(),
+    stDevice:           document.getElementById('stDevice').value.trim(),
   };
 
   let saved = 0;
@@ -365,6 +384,7 @@ function saveTokens() {
     if (val) {
       localStorage.setItem(KEYS[field], val);
       if (field.startsWith('govee')) localStorage.removeItem('ana_govee_devices');
+      if (field === 'stDevice') localStorage.removeItem('ana_st_device_label');
       saved++;
     }
   }
@@ -390,6 +410,7 @@ function clearTokens() {
   localStorage.removeItem('ana_spotify_accessToken');
   localStorage.removeItem('ana_spotify_pkce');
   localStorage.removeItem('ana_govee_devices');
+  localStorage.removeItem('ana_st_device_label');
   document.getElementById('saveStatus').className = 'status success';
   document.getElementById('saveStatus').textContent = '✓ All tokens cleared.';
   loadCurrent();
