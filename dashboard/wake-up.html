@@ -458,8 +458,22 @@ async function loadGmailBriefing(force) {
     const u = new URL(url);
     u.searchParams.set('token', token);
     if (force) u.searchParams.set('refresh', '1');
-    const res = await fetch(u.toString(), { signal: AbortSignal.timeout(60000) });
-    const data = await res.json();
+    let res;
+    try {
+      res = await fetch(u.toString(), { signal: AbortSignal.timeout(90000) });
+    } catch (e) {
+      throw new Error(e.name === 'TimeoutError' ? 'the script took too long (Gemini busy?)'
+        : 'the script could not be reached. Is the /exec URL right and deployed with access "Anyone"?');
+    }
+    const raw = await res.text();
+    let data;
+    try { data = JSON.parse(raw); }
+    catch {
+      throw new Error(/<html|<!doctype/i.test(raw)
+        ? 'Google returned a sign-in or error page. In Apps Script, deploy as Web app with "Who has access: Anyone" and use the /exec URL'
+        : 'unexpected answer from the script');
+    }
+    if (data.error === 'unauthorized') throw new Error('the token doesn\'t match DASHBOARD_TOKEN in Script Properties');
     if (data.error) throw new Error(data.error);
     const items = (data.items || []).map(it => {
       const pr = String(it.priority || 'low').toLowerCase();
@@ -476,7 +490,7 @@ async function loadGmailBriefing(force) {
     meta.textContent = `${data.count ?? 0} unread${t ? ' · ' + t : ''}${tag}`;
   } catch (err) {
     console.warn(err);
-    el.innerHTML = `<div class="task-meta">Couldn't load the briefing${String(err.message) === 'unauthorized' ? ': the token doesn\'t match your script' : ''}. Check the URL and token in setup.</div>`;
+    el.innerHTML = `<div class="task-meta">Couldn't load the briefing: ${esc(err.message)}.</div>`;
   }
 }
 document.getElementById('gmail-meta').addEventListener('click', () => loadGmailBriefing(true));
