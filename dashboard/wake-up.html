@@ -6,13 +6,14 @@
   <title>ANA — Wake Up Mode</title>
   <link rel="stylesheet" href="style.css">
   <style>
-    /* ── 50" TV layout (1920×1080): header + 3 equal columns ── */
+    /* ── 50" TV layout (1920×1080): header, left block (2 rows), 2 right columns ── */
     html { font-size: clamp(14px, 1.05vw, 22px); }
     .dashboard {
       grid-template-areas:
-        "header header header  header header"
-        "today  habits agenda  climate side";
-      grid-template-rows: auto 1fr;
+        "header header header  header  header"
+        "today  habits health  climate side"
+        "week   week   week    climate side";
+      grid-template-rows: auto 1.25fr 1fr;
       grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 1.4rem;
       padding: 2rem 2.4rem 2.6rem;
@@ -26,7 +27,23 @@
     .col { display: flex; flex-direction: column; gap: 1.2rem; min-height: 0; }
     .col-today  { grid-area: today; }
     .col-habits { grid-area: habits; }
-    .col-agenda { grid-area: agenda; }
+    .col-health { grid-area: health; }
+    .col-week   { grid-area: week; }
+    .health-soon { color: var(--text3); font-size: .9rem; line-height: 1.6; margin-top: .4rem; }
+    .health-soon .hs-row { display:flex; justify-content:space-between; padding:.45rem 0; border-bottom:1px solid rgba(255,255,255,.05); }
+    .week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .6rem; height: calc(100% - 2rem); }
+    .wk-day { background: var(--bg3); border-radius: 12px; padding: .6rem .6rem; overflow: hidden; display:flex; flex-direction:column; gap:.35rem; }
+    .wk-day.today { outline: 2px solid var(--accent); background: rgba(124,106,247,.12); }
+    .wk-day.past { opacity: .5; }
+    .wk-head { display:flex; align-items:baseline; gap:.4rem; margin-bottom:.2rem; }
+    .wk-dow { font-size:.7rem; letter-spacing:1.5px; text-transform:uppercase; color:var(--text3); }
+    .wk-num { font-size:1.2rem; font-weight:700; }
+    .wk-day.today .wk-num { color: var(--accent2); }
+    .wk-ev { display:flex; flex-direction:column; font-size:.8rem; line-height:1.25; border-left:3px solid var(--accent); padding-left:.4rem; }
+    .wk-ev.allday { border-left-color: var(--warm); }
+    .wk-time { font-size:.65rem; color: var(--text3); }
+    .wk-title { overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+    .wk-empty, .wk-more { font-size:.7rem; color: var(--text3); }
     .col-climate{ grid-area: climate; }
     .col-side   { grid-area: side; }
     .climate-row { flex-wrap: wrap; gap: 1rem; }
@@ -44,7 +61,14 @@
       background: rgba(124,106,247,0.15); color: var(--accent2); font-size: 0.7rem; letter-spacing: 0;
     }
     .task-list { gap: 0.55rem; }
-    .task-item .task-text { font-size: 1.05rem; }
+    .col-today .task-item { padding: .45rem .7rem; }
+    .col-today .task-item .task-text { font-size: .9rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .col-today .task-item > div:nth-child(2) { min-width:0; flex:1; }
+    .col-today .task-meta { font-size: .7rem; }
+    .col-habits .section-label { margin: .5rem 0 .3rem; }
+    .col-habits .habit { padding: .3rem .6rem; }
+    .col-habits .habit-name { font-size: .88rem; }
+    .col-habits .habit-icon { width: 1.5rem; height: 1.5rem; font-size: .9rem; }
     .task-meta.overdue { color: var(--warm); }
 
     /* Habits */
@@ -149,11 +173,25 @@
     </div>
   </section>
 
-  <!-- ── COLUMN 3: NEXT UP (Google Calendar) ── -->
-  <section class="col col-agenda">
+  <!-- ── TOP ROW, COLUMN 3: HEALTH SUMMARY (placeholder, built later) ── -->
+  <section class="col col-health">
+    <div class="card grow" id="health-card">
+      <div class="card-title">Health summary</div>
+      <div class="health-soon">
+        <div class="hs-row"><span>😴 Sleep</span><span>—</span></div>
+        <div class="hs-row"><span>❤️ Resting HR</span><span>—</span></div>
+        <div class="hs-row"><span>🚶 Steps</span><span>—</span></div>
+        <div class="hs-row"><span>⚡ Energy</span><span>—</span></div>
+        <div style="margin-top:.8rem;font-size:.75rem;">Coming soon</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── BOTTOM ROW: WEEK VIEW (Google Calendar) ── -->
+  <section class="col col-week">
     <div class="card grow">
-      <div class="card-title">Next up</div>
-      <div id="next-event" class="loading">Loading calendar…</div>
+      <div class="card-title">This week <span class="habit-summary" id="week-label"></span></div>
+      <div class="week-grid" id="week-grid"></div>
     </div>
   </section>
 
@@ -545,8 +583,82 @@ async function loadNextEvent() {
     el.innerHTML = `<span style="color:var(--text3);font-size:0.75rem;">Calendar unavailable</span>`;
   }
 }
-loadNextEvent();
-setInterval(loadNextEvent, 5 * 60 * 1000); // refresh every 5 min
+/* ══════════════════════════════════════════════
+   WEEK VIEW — Google Calendar, Monday → Sunday
+══════════════════════════════════════════════ */
+async function fetchRangeEvents(calendarId, token, from, to) {
+  const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`
+    + `?timeMin=${from.toISOString()}&timeMax=${to.toISOString()}`
+    + `&singleEvents=true&orderBy=startTime&maxResults=250`;
+  const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (r.status === 401) return null;
+  if (!r.ok) return [];
+  return (await r.json()).items ?? [];
+}
+
+function renderWeekGrid(eventsByDay, monday) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const grid = document.getElementById('week-grid');
+  grid.innerHTML = [...Array(7)].map((_, i) => {
+    const d = new Date(monday); d.setDate(monday.getDate() + i);
+    const isToday = d.getTime() === today.getTime();
+    const evs = eventsByDay[i] || [];
+    const items = evs.slice(0, 6).map(ev => {
+      const allDay = !ev.start?.dateTime;
+      const t = allDay ? 'All day'
+        : new Date(ev.start.dateTime).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+      return `<div class="wk-ev ${allDay ? 'allday' : ''}"><span class="wk-time">${t}</span><span class="wk-title">${esc(ev.summary || 'Event')}</span></div>`;
+    }).join('') + (evs.length > 6 ? `<div class="wk-more">+${evs.length - 6} more</div>` : '');
+    return `<div class="wk-day ${isToday ? 'today' : ''} ${d < today ? 'past' : ''}">
+      <div class="wk-head"><span class="wk-dow">${d.toLocaleDateString('en-GB', { weekday: 'short' })}</span><span class="wk-num">${d.getDate()}</span></div>
+      ${items || '<div class="wk-empty">—</div>'}
+    </div>`;
+  }).join('');
+}
+
+async function loadWeek() {
+  const monday = new Date(); monday.setHours(0, 0, 0, 0);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const sundayEnd = new Date(monday); sundayEnd.setDate(monday.getDate() + 7);
+  const label = document.getElementById('week-label');
+  const last = new Date(sundayEnd - 1);
+  label.textContent = `${monday.getDate()} ${monday.toLocaleDateString('en-GB', { month: 'short' })} – ${last.getDate()} ${last.toLocaleDateString('en-GB', { month: 'short' })}`;
+
+  const cfg = typeof ANA_CONFIG !== 'undefined' ? ANA_CONFIG.google : null;
+  if (!cfg?.accessToken && !cfg?.refreshToken) {
+    renderWeekGrid({}, monday);
+    label.textContent += ' · 🔑 add Google tokens in setup.html';
+    return;
+  }
+  if (!cfg.accessToken && cfg.refreshToken) await googleRefreshToken();
+  try {
+    const all = [];
+    for (const calId of GCAL_IDS) {
+      let evs = await fetchRangeEvents(calId, cfg.accessToken, monday, sundayEnd);
+      if (evs === null) {
+        if (!(await googleRefreshToken())) continue;
+        evs = await fetchRangeEvents(calId, cfg.accessToken, monday, sundayEnd) ?? [];
+      }
+      all.push(...evs);
+    }
+    const byDay = {};
+    all.forEach(ev => {
+      const s = ev.start?.dateTime ?? (ev.start?.date + 'T00:00:00');
+      const idx = Math.floor((new Date(s) - monday) / 864e5);
+      if (idx >= 0 && idx < 7) (byDay[idx] ||= []).push(ev);
+    });
+    Object.values(byDay).forEach(list => list.sort((a, b) =>
+      (!a.start?.dateTime ? -1 : 0) - (!b.start?.dateTime ? -1 : 0) ||
+      new Date(a.start?.dateTime ?? a.start?.date) - new Date(b.start?.dateTime ?? b.start?.date)));
+    renderWeekGrid(byDay, monday);
+  } catch (e) {
+    console.warn(e);
+    renderWeekGrid({}, monday);
+    label.textContent += ' · calendar unavailable';
+  }
+}
+loadWeek();
+setInterval(loadWeek, 10 * 60 * 1000);
 
 /* ══════════════════════════════════════════════
    TICKTICK — Today + Inbox (column 1) and Habits (column 2)
@@ -630,10 +742,10 @@ async function loadTickTickTasks() {
       .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
 
     todayEl.innerHTML = today.length
-      ? today.slice(0, 8).map(t => taskRow(t, todayStart)).join('')
+      ? today.slice(0, 5).map(t => taskRow(t, todayStart)).join('')
       : `<li class="task-item"><div class="task-text">Nothing due today 🎉</div></li>`;
-    inboxEl.innerHTML = inbox.slice(0, 6).map(t => taskRow(t, todayStart)).join('')
-      + (inbox.length > 6 ? `<li class="task-meta" style="padding-left:.5rem">+ ${inbox.length - 6} more in Inbox</li>` : '');
+    inboxEl.innerHTML = inbox.slice(0, 3).map(t => taskRow(t, todayStart)).join('')
+      + (inbox.length > 3 ? `<li class="task-meta" style="padding-left:.5rem">+ ${inbox.length - 3} more in Inbox</li>` : '');
     document.getElementById('inbox-count').textContent = inbox.length;
     wireComplete(todayEl); wireComplete(inboxEl);
   } catch (e) {
