@@ -1,0 +1,43 @@
+# ANA dashboard — push room temperature/humidity from Home Assistant
+# to the ANA sensor relay (Cloudflare Worker in this folder).
+#
+# 1. Copy this file to /config/packages/ana-dashboard.yaml in Home Assistant
+#    (File editor or Studio Code Server app), and make sure configuration.yaml has:
+#        homeassistant:
+#          packages: !include_dir_named packages
+# 2. In /config/secrets.yaml add (same text as the worker's PUSH_TOKEN, with "Bearer " in front):
+#        ana_push_auth: "Bearer paste-your-PUSH_TOKEN-here"
+#        ana_relay_url: "https://ana-sensor.yourname.workers.dev/climate"
+# 3. Replace the two entity ids below with your sensor's
+#    (Settings → Devices & services → Matter → your Aqara sensor → click the
+#    temperature entity → ⚙️ → Entity ID).
+# 4. Developer tools → YAML → "Check configuration", then Restart.
+
+rest_command:
+  ana_push_climate:
+    url: !secret ana_relay_url
+    method: POST
+    headers:
+      Authorization: !secret ana_push_auth
+    content_type: "application/json"
+    payload: >
+      {"temperature": {{ states('sensor.aqara_temperature') | tojson }},
+       "humidity": {{ states('sensor.aqara_humidity') | tojson }},
+       "label": "Home"}
+
+automation:
+  - id: ana_push_climate
+    alias: "ANA dashboard: push room climate"
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id:
+          - sensor.aqara_temperature
+          - sensor.aqara_humidity
+      - trigger: time_pattern
+        minutes: "/10"
+    conditions:
+      - condition: template
+        value_template: "{{ states('sensor.aqara_temperature') not in ['unknown', 'unavailable'] }}"
+    actions:
+      - action: rest_command.ana_push_climate
