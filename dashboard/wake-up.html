@@ -982,6 +982,10 @@ spTick = setInterval(() => {
 async function spAction(path, method = 'PUT', body) {
   try {
     const r = await sp(path, { method, body: body ? JSON.stringify(body) : undefined });
+    if (r.status === 404 && spLocalId && path !== '/me/player' && !path.includes('device_id')) {
+      // Nothing active: start on this screen instead
+      return spAction('/me/player', 'PUT', { device_ids: [spLocalId], play: true });
+    }
     if (r.status === 404) spMsg('No active device. Open Spotify on your phone, PC or TV, or pick a device below.');
     else if (r.status === 403) spMsg('Spotify refused: needs Premium and the control permission (reconnect in setup).');
     else spMsg('');
@@ -990,6 +994,7 @@ async function spAction(path, method = 'PUT', body) {
 }
 
 document.getElementById('sp-play').onclick = () => {
+  if (spLocalPlayer) spLocalPlayer.activateElement();
   if (spState?.is_playing) { spState.is_playing = false; renderSpotify(); spAction('/me/player/pause'); }
   else { if (spState) { spState.is_playing = true; spState._at = Date.now(); renderSpotify(); } spAction('/me/player/play'); }
 };
@@ -1006,7 +1011,8 @@ document.getElementById('sp-morning').onclick = () => {
   const link = localStorage.getItem('ana_spotify_playlist') || '';
   const m = link.match(/(playlist|album)[/:]([A-Za-z0-9]+)/);
   if (!m) { spMsg('Add your morning playlist link in setup.html'); return; }
-  const dev = document.getElementById('sp-devices').value;
+  const dev = document.getElementById('sp-devices').value || (!spState && spLocalId) || '';
+  if (dev && dev === spLocalId && spLocalPlayer) spLocalPlayer.activateElement();
   spAction('/me/player/play' + (dev ? `?device_id=${dev}` : ''), 'PUT', { context_uri: `spotify:${m[1]}:${m[2]}` });
 };
 
@@ -1017,14 +1023,51 @@ async function loadDevices() {
     if (!r.ok) return;
     const { devices = [] } = await r.json();
     const cur = spSelect.value;
-    spSelect.innerHTML = '<option value="">Devices…</option>' + devices.map(d =>
-      `<option value="${d.id}" ${d.is_active ? 'selected' : ''}>${d.is_active ? '● ' : ''}${d.name}</option>`).join('');
+    const others = devices.filter(d => d.id !== spLocalId);
+    const localActive = devices.some(d => d.id === spLocalId && d.is_active);
+    spSelect.innerHTML = '<option value="">Devices…</option>'
+      + (spLocalId ? `<option value="${spLocalId}" ${localActive ? 'selected' : ''}>${localActive ? '● ' : ''}📺 This screen</option>` : '')
+      + others.map(d =>
+      `<option value="${d.id}" ${d.is_active ? 'selected' : ''}>${d.is_active ? '● ' : ''}${esc(d.name)}</option>`).join('');
     if (cur && !devices.some(d => d.is_active)) spSelect.value = cur;
-    if (!devices.length) spMsg('No Spotify devices online. Open Spotify on a phone, PC or speaker.');
+    if (!devices.length && !spLocalId) spMsg(window._spLocalNote || 'No Spotify devices online. Open Spotify on a phone, PC or speaker.');
   } catch { /* silent */ }
 }
+
+/* ── Web Playback SDK: makes this screen a Spotify device ("ANA Dashboard") ──
+   Needs Premium + 'streaming' scope (Connect Spotify again in setup) and a browser
+   with DRM (Widevine): Chrome/Edge/Firefox desktop yes; some TV browsers no. */
+let spLocalId = null, spLocalPlayer = null;
+window.onSpotifyWebPlaybackSDKReady = () => {
+  if (typeof ANA_CONFIG === 'undefined' || !ANA_CONFIG.spotify?.refreshToken) return;
+  const scopes = localStorage.getItem('ana_spotify_scopes') || '';
+  if (!scopes.includes('streaming')) { spLocalNote('To play on this screen, click Connect Spotify again in setup.'); return; }
+  spLocalPlayer = new Spotify.Player({
+    name: 'ANA Dashboard',
+    volume: 0.5,
+    getOAuthToken: async cb => { await spotifyRefreshToken(); cb(ANA_CONFIG.spotify.accessToken); },
+  });
+  spLocalPlayer.addListener('ready', ({ device_id }) => { spLocalId = device_id; loadDevices(); });
+  spLocalPlayer.addListener('not_ready', () => { spLocalId = null; loadDevices(); });
+  spLocalPlayer.addListener('initialization_error', () => spLocalNote('This browser can\'t play Spotify itself (no DRM support). Use it as a remote.'));
+  spLocalPlayer.addListener('authentication_error', () => spLocalNote('To play on this screen, click Connect Spotify again in setup.'));
+  spLocalPlayer.addListener('account_error', () => spLocalNote('Playing on this screen needs Spotify Premium.'));
+  spLocalPlayer.addListener('player_state_changed', () => setTimeout(loadSpotify, 300));
+  spLocalPlayer.connect();
+};
+function spLocalNote(t) { window._spLocalNote = t; spMsg(t); }
+(function loadSdk() {
+  const s = document.createElement('script');
+  s.src = 'https://sdk.scdn.co/spotify-player.js';
+  s.async = true;
+  document.head.appendChild(s);
+})();
 spSelect.onfocus = loadDevices;
-spSelect.onchange = () => spSelect.value && spAction('/me/player', 'PUT', { device_ids: [spSelect.value], play: true });
+spSelect.onchange = () => {
+  if (!spSelect.value) return;
+  if (spSelect.value === spLocalId && spLocalPlayer) spLocalPlayer.activateElement();
+  spAction('/me/player', 'PUT', { device_ids: [spSelect.value], play: true });
+};
 
 loadSpotify();
 loadDevices();
