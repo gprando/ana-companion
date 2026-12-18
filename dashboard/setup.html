@@ -231,6 +231,19 @@
   </div>
 
   <div class="card">
+    <h2>❤️ Health (Samsung Health)</h2>
+    <small style="color:var(--muted);display:block;margin-bottom:8px">Galaxy Watch → Samsung Health → Health Connect → HC Webhook app → your Apps Script. Steps: apps-script/README.md in the repo.</small>
+    <div class="field">
+      <label>Health Apps Script web app URL (/exec)</label>
+      <input type="text" id="healthUrl" placeholder="https://script.google.com/macros/s/.../exec">
+    </div>
+    <div class="field">
+      <label>Health token (same as HEALTH_TOKEN in Script Properties)</label>
+      <input type="password" id="healthToken" placeholder="long random string">
+    </div>
+  </div>
+
+  <div class="card">
     <h2>TickTick</h2>
     <div class="field">
       <label>Access Token</label>
@@ -293,6 +306,8 @@ const KEYS = {
   spotifyPlaylist:    'ana_spotify_playlist',
   gmailScriptUrl:     'ana_gmail_script_url',
   gmailToken:         'ana_gmail_token',
+  healthUrl:          'ana_health_url',
+  healthToken:        'ana_health_token',
   ticktickToken:      'ana_ticktick_token',
   tapoIp:             'ana_tapo_ip',
   tapoUser:           'ana_tapo_user',
@@ -313,6 +328,8 @@ function loadCurrent() {
     { label: 'Govee API Key',         key: 'ana_govee_key' },
     { label: 'Email briefing URL',    key: 'ana_gmail_script_url' },
     { label: 'Email briefing token',  key: 'ana_gmail_token' },
+    { label: 'Health URL',            key: 'ana_health_url' },
+    { label: 'Health token',          key: 'ana_health_token' },
   ];
   const container = document.getElementById('statusItems');
   container.innerHTML = checks.map(c => {
@@ -353,6 +370,8 @@ function saveTokens() {
     spotifyPlaylist:    document.getElementById('spotifyPlaylist').value.trim(),
     gmailScriptUrl:     document.getElementById('gmailScriptUrl').value.trim(),
     gmailToken:         document.getElementById('gmailToken').value.trim(),
+    healthUrl:          document.getElementById('healthUrl').value.trim(),
+    healthToken:        document.getElementById('healthToken').value.trim(),
     ticktickToken:      document.getElementById('ticktickToken').value.trim(),
     tapoIp:             document.getElementById('tapoIp').value.trim(),
     tapoUser:           document.getElementById('tapoUser').value.trim(),
@@ -365,6 +384,12 @@ function saveTokens() {
     const st = document.getElementById('saveStatus');
     st.className = 'status error';
     st.textContent = 'Email briefing: paste the Web app URL that ends in /exec (Deploy › New deployment › Web app). /dev and /library links do not work.';
+    return;
+  }
+  if (fields.healthUrl && !/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(fields.healthUrl.split('?')[0])) {
+    const st = document.getElementById('saveStatus');
+    st.className = 'status error';
+    st.textContent = 'Health: paste the Web app URL that ends in /exec (Deploy › New deployment › Web app).';
     return;
   }
   let saved = 0;
