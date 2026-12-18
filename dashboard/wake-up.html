@@ -324,6 +324,7 @@
 <script src="config.default.js"></script>
 <script src="config.js" onerror=""></script>
 <script src="lights.js"></script>
+<script src="climate.js"></script>
 <script>
 /* ══════════════════════════════════════════════
    TV / GITHUB PAGES: load tokens from localStorage
@@ -407,36 +408,31 @@ function showDailyQuote() {
 showDailyQuote();
 
 /* ══════════════════════════════════════════════
-   CLIMATE  (read from sensor API or mock)
+   CLIMATE  (SmartThings sensor or sensorUrl — see climate.js)
 ══════════════════════════════════════════════ */
 async function loadClimate() {
-  // If you expose sensor data via a local endpoint, fetch it here.
-  // For now we show a friendly placeholder.
-  if (typeof ANA_CONFIG !== 'undefined' && ANA_CONFIG.sensorUrl) {
-    try {
-      const r = await fetch(ANA_CONFIG.sensorUrl);
-      const d = await r.json();
-      document.getElementById('temperature').textContent = `${d.temperature}°C`;
-      document.getElementById('humidity').textContent   = `${d.humidity} %`;
-      const ok = d.temperature >= 18 && d.temperature <= 24 && d.humidity >= 40 && d.humidity <= 60;
-      document.getElementById('climate-status').textContent = ok ? '✓ Comfortable' : '⚠ Adjust';
-      document.getElementById('climate-status').style.color = ok ? 'var(--green)' : 'var(--warm)';
-    } catch {
-      showClimateFallback();
-    }
-  } else {
-    showClimateFallback();
+  const status = document.getElementById('climate-status');
+  try {
+    const d = await window.anaReadClimate();
+    document.getElementById('temperature').textContent = `${d.temperature}°C`;
+    document.getElementById('humidity').textContent   = d.humidity != null ? `${d.humidity} %` : '— %';
+    const ok = d.temperature >= 18 && d.temperature <= 24 &&
+               (d.humidity == null || (d.humidity >= 40 && d.humidity <= 60));
+    status.textContent = ok ? '✓ Comfortable' : '⚠ Adjust';
+    status.style.color = ok ? 'var(--green)' : 'var(--warm)';
+  } catch (err) {
+    showClimateFallback(err.message);
   }
 }
 
-function showClimateFallback() {
-  document.getElementById('temperature').textContent = '20°C';
-  document.getElementById('humidity').textContent    = '45 %';
-  document.getElementById('climate-status').textContent = '• Sensor offline';
+function showClimateFallback(msg) {
+  document.getElementById('temperature').textContent = '—°C';
+  document.getElementById('humidity').textContent    = '— %';
+  document.getElementById('climate-status').textContent = '• ' + (msg || 'Sensor offline');
   document.getElementById('climate-status').style.color = 'var(--text3)';
 }
 loadClimate();
-setInterval(loadClimate, 60000);
+setInterval(loadClimate, 2 * 60000);
 
 /* ══════════════════════════════════════════════
    EMAIL BRIEFING — Gmail summarised by Gemini via your Apps Script web app
