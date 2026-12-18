@@ -19,7 +19,24 @@
   const proxy = () => (ls.getItem('ana_govee_proxy') || '').trim().replace(/\/+$/, '');
   const base  = () => proxy() || GOVEE_BASE;
 
-  let devices = [];          // [{sku, device, name, caps, on, brightness, online}]
+  let devices = [];
+
+  // Colour swatches shared with deltaco.js. White ones use colour temperature.
+  const SWATCHES = [
+    { key: 'warm',   label: 'Warm white', css: '#ffc98a', kelvin: 2700 },
+    { key: 'cool',   label: 'Cool white', css: '#e8f0ff', kelvin: 5000 },
+    { key: 'red',    label: 'Red',    css: '#ff2a2a', rgb: 0xFF0000 },
+    { key: 'orange', label: 'Orange', css: '#ff8a1f', rgb: 0xFF7A00 },
+    { key: 'yellow', label: 'Yellow', css: '#ffd51f', rgb: 0xFFD000 },
+    { key: 'green',  label: 'Green',  css: '#2ee66b', rgb: 0x00E040 },
+    { key: 'blue',   label: 'Blue',   css: '#2f6bff', rgb: 0x0040FF },
+    { key: 'purple', label: 'Purple', css: '#a34dff', rgb: 0x8A2BE2 },
+    { key: 'pink',   label: 'Pink',   css: '#ff5fb8', rgb: 0xFF3FA0 },
+  ];
+  window.ANA_SWATCHES = SWATCHES;
+  const swatchRow = () => `<div class="swatches">${SWATCHES.map(c =>
+    `<button class="swatch" data-act="color" data-c="${c.key}" title="${c.label}" style="background:${c.css}"></button>`).join('')}</div>`;
+  window.ANA_SWATCH_ROW = swatchRow;          // [{sku, device, name, caps, on, brightness, online}]
 
   /* ── API ─────────────────────────────────────── */
   async function govee(path, body) {
@@ -129,6 +146,7 @@
         ${devices.map((d, i) => {
           const modes = musicModes(d);
           const hasBri = !!cap(d, 'brightness');
+          const hasColor = !!(cap(d, 'colorRgb') || cap(d, 'colorTemperatureK'));
           return `
           <li class="light ${d.on ? 'on' : ''} ${d.online === false ? 'offline' : ''}" data-i="${i}">
             <button class="light-toggle" data-act="toggle" title="On / off">${d.on ? '💡' : '⚪'}</button>
@@ -144,6 +162,7 @@
                 ${modes.map(m => `<option value="${esc(m.value)}">${esc(m.name)}</option>`).join('')}
               </select>` : ''}
             </div>
+            ${hasColor ? swatchRow() : ''}
           </li>`;
         }).join('')}
       </ul>`;
@@ -192,6 +211,21 @@
       const d = devices[+li.dataset.i];
       const act = btn.dataset.act;
       if (act === 'toggle') await setPower(d, !d.on);
+      if (act === 'color') {
+        const c = SWATCHES.find(x => x.key === btn.dataset.c);
+        const k = kelvinRange(d);
+        if (c.kelvin && k) {
+          await control(d, 'devices.capabilities.color_setting', 'colorTemperatureK', Math.min(k.max, Math.max(k.min, c.kelvin)));
+          d.rgb = null;
+        } else {
+          const rgb = c.rgb != null ? c.rgb : parseInt(c.css.slice(1), 16);
+          if (!cap(d, 'colorRgb')) throw new Error(d.name + " can't show colours");
+          await control(d, 'devices.capabilities.color_setting', 'colorRgb', rgb);
+          d.rgb = rgb;
+        }
+        d.on = true;
+        flash(d.name + ': ' + c.label);
+      }
       if (act === 'dim' || act === 'bright') {
         const cur = d.brightness != null ? d.brightness : 50;
         const next = Math.max(1, Math.min(100, cur + (act === 'bright' ? 20 : -20)));

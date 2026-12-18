@@ -49,6 +49,7 @@
       <li class="light ${d.on ? 'on' : ''} ${d.online ? '' : 'offline'}" data-i="${i}">
         <button class="light-toggle" title="On / off">${d.on ? (d.kind === 'socket' ? '🔌' : '💡') : '⚪'}</button>
         <div class="light-name">${esc(d.name)}${d.online ? '' : ' <span class="light-off">offline</span>'}</div>
+        ${d.color && window.ANA_SWATCH_ROW ? window.ANA_SWATCH_ROW() : ''}
       </li>`).join('')}</ul>`;
   }
 
@@ -58,6 +59,18 @@
   }
 
   async function onClick(e) {
+    const sw = e.target.closest('.swatch');
+    if (sw) {
+      const d = devices[+sw.closest('.light').dataset.i];
+      const c = (window.ANA_SWATCHES || []).find(x => x.key === sw.dataset.c);
+      if (!c) return;
+      try {
+        await relay('/devices/' + encodeURIComponent(d.id), c.kelvin ? { kelvin: c.kelvin } : { color: '#' + c.rgb.toString(16).padStart(6, '0') });
+        d.on = true; render();
+        status(d.name + ': ' + c.label);
+      } catch (err) { status(err.message); }
+      return;
+    }
     const btn = e.target.closest('.light-toggle'); if (!btn) return;
     const d = devices[+btn.closest('.light').dataset.i];
     try {
