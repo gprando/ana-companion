@@ -200,6 +200,32 @@
     <div class="field">
       <label>Access Token <small style="color:var(--muted)">(optional — auto-refreshed)</small></label>
       <input type="text" id="spotifyAccessToken" placeholder="BQA...">
+    </div>    <div class="field">
+      <label>Morning playlist link <small style="color:var(--muted)">(for the ☀️ button)</small></label>
+      <input type="text" id="spotifyPlaylist" placeholder="https://open.spotify.com/playlist/...">
+    </div>
+    <div class="field">
+      <label>Easiest: connect with player controls</label>
+      <small style="color:var(--muted);display:block;margin-bottom:8px">
+        1. In the <a href="https://developer.spotify.com/dashboard" target="_blank" style="color:var(--accent2)">Spotify Developer Dashboard</a>, open your app › Settings › Redirect URIs and add:<br>
+        <code id="spRedirect" style="user-select:all"></code><br>
+        2. Paste your Client ID above, then click the button. Spotify will ask you to allow playback control.
+      </small>
+      <button class="btn" type="button" onclick="connectSpotify()">🎵 Connect Spotify</button>
+      <div id="spConnectStatus" class="status" style="margin-top:8px"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>📧 Email briefing (Gmail + Gemini)</h2>
+    <small style="color:var(--muted);display:block;margin-bottom:8px">Deploy the Apps Script first: see apps-script/README.md in the repo.</small>
+    <div class="field">
+      <label>Apps Script web app URL (/exec)</label>
+      <input type="text" id="gmailScriptUrl" placeholder="https://script.google.com/macros/s/.../exec">
+    </div>
+    <div class="field">
+      <label>Dashboard token (same as DASHBOARD_TOKEN in Script Properties)</label>
+      <input type="password" id="gmailToken" placeholder="long random string">
     </div>
   </div>
 
@@ -262,6 +288,9 @@ const KEYS = {
   spotifyClientSecret:'ana_spotify_clientSecret',
   spotifyRefreshToken:'ana_spotify_refreshToken',
   spotifyAccessToken: 'ana_spotify_accessToken',
+  spotifyPlaylist:    'ana_spotify_playlist',
+  gmailScriptUrl:     'ana_gmail_script_url',
+  gmailToken:         'ana_gmail_token',
   ticktickToken:      'ana_ticktick_token',
   tapoIp:             'ana_tapo_ip',
   tapoUser:           'ana_tapo_user',
@@ -280,6 +309,8 @@ function loadCurrent() {
     { label: 'Spotify Refresh Token', key: 'ana_spotify_refreshToken' },
     { label: 'TickTick Token',        key: 'ana_ticktick_token' },
     { label: 'Govee API Key',         key: 'ana_govee_key' },
+    { label: 'Email briefing URL',    key: 'ana_gmail_script_url' },
+    { label: 'Email briefing token',  key: 'ana_gmail_token' },
   ];
   const container = document.getElementById('statusItems');
   container.innerHTML = checks.map(c => {
@@ -317,6 +348,9 @@ function saveTokens() {
     spotifyClientSecret:document.getElementById('spotifyClientSecret').value.trim(),
     spotifyRefreshToken:document.getElementById('spotifyRefreshToken').value.trim(),
     spotifyAccessToken: document.getElementById('spotifyAccessToken').value.trim(),
+    spotifyPlaylist:    document.getElementById('spotifyPlaylist').value.trim(),
+    gmailScriptUrl:     document.getElementById('gmailScriptUrl').value.trim(),
+    gmailToken:         document.getElementById('gmailToken').value.trim(),
     ticktickToken:      document.getElementById('ticktickToken').value.trim(),
     tapoIp:             document.getElementById('tapoIp').value.trim(),
     tapoUser:           document.getElementById('tapoUser').value.trim(),
@@ -353,6 +387,7 @@ function clearTokens() {
   // Also clear auto-refreshed access tokens
   localStorage.removeItem('ana_google_accessToken');
   localStorage.removeItem('ana_spotify_accessToken');
+  localStorage.removeItem('ana_spotify_pkce');
   localStorage.removeItem('ana_govee_devices');
   document.getElementById('saveStatus').className = 'status success';
   document.getElementById('saveStatus').textContent = '✓ All tokens cleared.';
@@ -360,6 +395,62 @@ function clearTokens() {
 }
 
 loadCurrent();
+
+/* ── Spotify: Authorization Code + PKCE (no secret needed, gets control scopes) ── */
+const SP_SCOPES = 'user-read-playback-state user-modify-playback-state user-read-currently-playing';
+const SP_REDIRECT = location.origin + location.pathname;
+document.getElementById('spRedirect').textContent = SP_REDIRECT;
+if (localStorage.getItem('ana_spotify_playlist'))
+  document.getElementById('spotifyPlaylist').placeholder = '✓ saved: ' + localStorage.getItem('ana_spotify_playlist');
+
+function b64url(buf) { return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+
+async function connectSpotify() {
+  const typed = document.getElementById('spotifyClientId').value.trim();
+  if (typed) localStorage.setItem('ana_spotify_clientId', typed);
+  const clientId = localStorage.getItem('ana_spotify_clientId');
+  const st = document.getElementById('spConnectStatus');
+  if (!clientId) { st.className = 'status error'; st.textContent = 'Paste your Spotify Client ID first.'; return; }
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(64)));
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  const state = b64url(crypto.getRandomValues(new Uint8Array(16)));
+  sessionStorage.setItem('sp_verifier', verifier);
+  sessionStorage.setItem('sp_state', state);
+  location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({
+    client_id: clientId, response_type: 'code', redirect_uri: SP_REDIRECT, scope: SP_SCOPES,
+    code_challenge_method: 'S256', code_challenge: challenge, state,
+  });
+}
+
+(async function finishSpotifyConnect() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('code') && !q.has('error')) return;
+  const st = document.getElementById('spConnectStatus');
+  history.replaceState(null, '', SP_REDIRECT);
+  if (q.get('error') || q.get('state') !== sessionStorage.getItem('sp_state')) {
+    st.className = 'status error'; st.textContent = 'Spotify connection was cancelled or failed. Try again.'; return;
+  }
+  try {
+    const r = await fetch('https://accounts.spotify.com/api/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code', code: q.get('code'), redirect_uri: SP_REDIRECT,
+        client_id: localStorage.getItem('ana_spotify_clientId'), code_verifier: sessionStorage.getItem('sp_verifier'),
+      }),
+    });
+    const d = await r.json();
+    if (!d.access_token) throw new Error(d.error_description || d.error || 'no token');
+    localStorage.setItem('ana_spotify_accessToken', d.access_token);
+    localStorage.setItem('ana_spotify_refreshToken', d.refresh_token);
+    localStorage.setItem('ana_spotify_pkce', '1');
+    st.className = 'status success'; st.textContent = '✓ Spotify connected with player controls.';
+    loadCurrent();
+  } catch (e) {
+    st.className = 'status error'; st.textContent = 'Spotify connection failed: ' + e.message;
+  } finally {
+    sessionStorage.removeItem('sp_verifier'); sessionStorage.removeItem('sp_state');
+  }
+})();
 </script>
 </body>
 </html>
