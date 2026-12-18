@@ -32,7 +32,13 @@
     });
     if (res.status === 429) throw new Error('Govee rate limit, try again in a minute');
     if (res.status === 401) throw new Error('Govee API key not accepted');
-    const data = await res.json();
+    const text = await res.text();
+    let data;
+    try { data = JSON.parse(text); } catch {
+      const where = proxy() ? 'The Relay URL (' + proxy() + ')' : 'Govee';
+      throw new Error(where + ' answered with a web page (HTTP ' + res.status + '), not lamp data.' +
+        (proxy() ? ' Fix or remove the Relay URL in setup.' : ''));
+    }
     if (data.code && data.code !== 200) throw new Error(data.msg || data.message || ('Govee error ' + data.code));
     return data;
   }
