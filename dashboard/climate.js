@@ -1,8 +1,8 @@
 /* ══════════════════════════════════════════════
    CLIMATE — room temperature + humidity
    Sources, first one configured wins:
-     1. Sensor relay URL (ana_sensor_url, e.g. the Aqara relay in
-        dashboard/aqara-relay/) or ANA_CONFIG.sensorUrl,
+     1. Sensor relay URL (ana_sensor_url, e.g. the Home Assistant relay in
+        dashboard/home-assistant/ or the Aqara relay) or ANA_CONFIG.sensorUrl,
         returning {temperature, humidity, label}
      2. SmartThings (Samsung TV hub): ana_st_token, optional ana_st_device
         API: https://developer.smartthings.com/docs/api/public
