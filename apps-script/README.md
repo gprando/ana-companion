@@ -18,3 +18,31 @@ Your Gmail stays in Google; your Gemini key lives in Script Properties, never in
 If Gemini is busy (503) or rate-limited (429), the script retries, then tries lighter models (`gemini-3.6-flash`, `gemini-3.5-flash-lite`). If all are busy it reuses the last AI briefing from the past 3 hours, or shows a plain list of your newest unread emails, so the card never breaks. Good briefings are cached 15 minutes, so the TV doesn't call Gemini on every refresh.
 
 After changing the code, use **Deploy › Manage deployments › Edit › New version** so the same URL keeps working.
+
+---
+
+# Health summary from Samsung Health (Apps Script)
+
+Samsung Health has no web API, so the data takes this route:
+**Galaxy Watch → Samsung Health → Health Connect (on the phone) → HC Webhook app → this script → dashboard.**
+Everything is free. Only a small summary is stored in your own Google account (sleep, daily steps, resting and lowest heart rate, last 10 days).
+
+## 1. The script (about 5 minutes)
+1. <https://script.google.com> → **New project**, name it `ANA Health`. Paste [`health-sync.gs`](health-sync.gs) and save.
+2. **Project Settings › Script Properties › Add** `HEALTH_TOKEN` = a long random string (letters and digits only, it goes in a URL).
+3. Optional: choose `testSample` → **Run** to see a fake summary in the log, then run `clearHealthData` to remove it.
+4. **Deploy › New deployment › Web app**: Execute as **Me**, Who has access **Anyone**. Copy the `/exec` URL.
+5. In `dashboard/setup.html` › **Health (Samsung Health)** paste the `/exec` URL and the token, and save.
+
+## 2. The phone (about 5 minutes)
+1. Samsung Health › **Settings › Health Connect**: allow Samsung Health to write steps, sleep and heart rate.
+2. Install **HC Webhook** from Google Play (`com.hcwebhook.app`, free and open source: <https://github.com/mcnaveen/health-connect-webhook>).
+3. In HC Webhook: **Grant permissions** for Steps, Sleep, Heart rate, Resting heart rate.
+4. Add a webhook URL: your `/exec` URL followed by `?token=` and your token, for example
+   `https://script.google.com/macros/s/AKfy.../exec?token=YOUR_TOKEN`
+5. Data types: Steps (resolution **Daily** or **60 min**, keep "Count overlapping apps once" on), Sleep, Heart rate (**15 min**), Resting heart rate.
+6. Sync: **Interval 60 min**, or **Scheduled** at for example 07:00, 12:00, 18:00, 22:00. Tap **Sync now** once and check the Webhook log shows `200`.
+7. Android Settings › Apps › HC Webhook › Battery › **Unrestricted**, so syncs aren't skipped.
+
+If Samsung Health doesn't write resting heart rate, the card shows the lowest heart rate of the night instead.
+After changing the script, use **Deploy › Manage deployments › Edit › New version** so the same URL keeps working.
