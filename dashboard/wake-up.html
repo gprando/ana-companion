@@ -128,6 +128,29 @@
       border-radius: 8px; font-size: 0.8rem; padding: 0.15rem; margin-left: auto;
     }
     .light button:focus-visible, .light-music:focus-visible, .lights-all button:focus-visible { outline: 2px solid var(--accent2); }
+    /* Spotify card */
+    .sp-top { display:flex; align-items:center; gap:.9rem; }
+    .sp-art { width:4.2rem; height:4.2rem; border-radius:10px; background:var(--bg3) center/cover; flex-shrink:0;
+              display:flex; align-items:center; justify-content:center; font-size:1.6rem; }
+    .sp-info { flex:1; min-width:0; }
+    .sp-info .music-title { font-size:1rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .sp-info .music-artist { font-size:.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .sp-progress { height:4px; background:rgba(255,255,255,.08); border-radius:2px; margin-top:.8rem; cursor:pointer; }
+    .sp-bar { height:100%; width:0; background:var(--green); border-radius:2px; transition:width .9s linear; }
+    .sp-times { display:flex; justify-content:space-between; font-size:.65rem; color:var(--text3); margin-top:.25rem; }
+    .sp-controls { display:flex; justify-content:center; align-items:center; gap:.6rem; margin-top:.4rem; }
+    .sp-btn { background:var(--bg3); border:1px solid rgba(255,255,255,.06); color:var(--text); border-radius:50%;
+              width:2.6rem; height:2.6rem; font-size:1rem; cursor:pointer; transition:transform .1s, background .2s; }
+    .sp-btn:active { transform:scale(.92); }
+    .sp-btn:hover { background:rgba(52,211,153,.15); }
+    .sp-btn.on { color:var(--green); border-color:var(--green); }
+    .sp-play { width:3.4rem; height:3.4rem; font-size:1.3rem; background:var(--green); color:#0a0a0f; }
+    .sp-play:hover { background:#5ee6b4; }
+    .sp-row { display:flex; align-items:center; gap:.6rem; margin-top:.7rem; font-size:.85rem; }
+    .sp-row input[type=range] { flex:1; accent-color: var(--green); }
+    .sp-row select { background:var(--bg3); color:var(--text); border:1px solid rgba(255,255,255,.08); border-radius:8px;
+                     padding:.25rem .4rem; font-size:.75rem; max-width:38%; }
+    .sp-msg { font-size:.72rem; color:var(--text3); margin-top:.4rem; min-height:1em; }
   </style>
 </head>
 <body>
@@ -246,18 +269,33 @@
   <!-- ── COLUMN 5: SPOTIFY + NEWS ── -->
   <section class="col col-side">
 
-    <div class="card">
-      <div class="card-title">Now playing</div>
-      <div class="music-bar">
-        <span class="music-icon">🎵</span>
-        <div class="music-info">
+    <div class="card sp-card" id="sp-card">
+      <div class="card-title">Now playing <span class="habit-summary" id="sp-device-label"></span></div>
+      <div class="sp-top">
+        <div class="sp-art" id="sp-art">🎵</div>
+        <div class="sp-info">
           <div class="music-title" id="track-title">Connecting to Spotify…</div>
-          <div class="music-artist" id="track-artist">Morning playlist</div>
+          <div class="music-artist" id="track-artist"></div>
         </div>
         <div class="music-wave" id="music-wave" style="display:none;">
           <span></span><span></span><span></span><span></span><span></span>
         </div>
       </div>
+      <div class="sp-progress"><div class="sp-bar" id="sp-bar"></div></div>
+      <div class="sp-times"><span id="sp-pos">0:00</span><span id="sp-dur">0:00</span></div>
+      <div class="sp-controls">
+        <button class="sp-btn" id="sp-shuffle" title="Shuffle">🔀</button>
+        <button class="sp-btn" id="sp-prev" title="Previous">⏮</button>
+        <button class="sp-btn sp-play" id="sp-play" title="Play / pause">▶</button>
+        <button class="sp-btn" id="sp-next" title="Next">⏭</button>
+        <button class="sp-btn" id="sp-morning" title="Play morning playlist">☀️</button>
+      </div>
+      <div class="sp-row">
+        <span>🔈</span>
+        <input type="range" id="sp-volume" min="0" max="100" value="50">
+        <select id="sp-devices" title="Play on…"><option value="">Devices…</option></select>
+      </div>
+      <div class="sp-msg" id="sp-msg"></div>
     </div>
 
     <div class="card grow">
@@ -875,67 +913,154 @@ setInterval(loadTickTickTasks, 5 * 60 * 1000);
 setInterval(loadHabits, 5 * 60 * 1000);
 
 /* ══════════════════════════════════════════════
-   SPOTIFY — currently playing + auto token refresh
-   Requires: ANA_CONFIG.spotify.accessToken
-             ANA_CONFIG.spotify.refreshToken
-             ANA_CONFIG.spotify.clientId
-             ANA_CONFIG.spotify.clientSecret
+   SPOTIFY — interactive player (Web API, Premium)
+   Scopes: user-read-playback-state user-modify-playback-state user-read-currently-playing
+   Tokens come from setup.html ("Connect Spotify" button, PKCE) or pasted manually.
 ══════════════════════════════════════════════ */
+const SP = 'https://api.spotify.com/v1';
+let spState = null, spTick = null;
+
 async function spotifyRefreshToken() {
   try {
     const cfg = ANA_CONFIG.spotify;
-    const r = await fetch('https://accounts.spotify.com/api/token', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'Authorization': 'Basic ' + btoa(cfg.clientId + ':' + cfg.clientSecret)
-      },
-      body: new URLSearchParams({
-        grant_type: 'refresh_token',
-        refresh_token: cfg.refreshToken
-      })
-    });
+    const ls = window.localStorage;
+    const pkce = ls.getItem('ana_spotify_pkce') === '1';
+    const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+    const body = new URLSearchParams({ grant_type: 'refresh_token', refresh_token: cfg.refreshToken });
+    if (pkce || !cfg.clientSecret) body.set('client_id', cfg.clientId);
+    else headers.Authorization = 'Basic ' + btoa(cfg.clientId + ':' + cfg.clientSecret);
+    const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers, body });
     const data = await r.json();
     if (data.access_token) {
       ANA_CONFIG.spotify.accessToken = data.access_token;
       if (window._persistSpotifyToken) window._persistSpotifyToken(data.access_token);
+      if (data.refresh_token) {            // PKCE rotates refresh tokens
+        ANA_CONFIG.spotify.refreshToken = data.refresh_token;
+        ls.setItem('ana_spotify_refreshToken', data.refresh_token);
+      }
       return true;
     }
-  } catch { /* silent fail */ }
+  } catch { /* silent */ }
   return false;
 }
 
-async function loadSpotify() {
-  if (typeof ANA_CONFIG === 'undefined' || !ANA_CONFIG.spotify?.accessToken) return;
-  try {
-    let r = await fetch('https://api.spotify.com/v1/me/player/currently-playing', {
-      headers: { Authorization: `Bearer ${ANA_CONFIG.spotify.accessToken}` }
-    });
-    // If token expired, refresh and retry once
-    if (r.status === 401) {
-      const ok = await spotifyRefreshToken();
-      if (!ok) return;
-      r = await fetch('https://api.spotify.com/v1/me/player/currently-playing', {
-        headers: { Authorization: `Bearer ${ANA_CONFIG.spotify.accessToken}` }
-      });
-    }
-    if (r.status === 204) {
-      // Nothing playing
-      document.getElementById('track-title').textContent = 'Nothing playing';
-      document.getElementById('track-artist').textContent = '';
-      document.getElementById('music-wave').style.display = 'none';
-      return;
-    }
-    const data = await r.json();
-    if (data.item) {
-      document.getElementById('track-title').textContent  = data.item.name;
-      document.getElementById('track-artist').textContent = data.item.artists.map(a => a.name).join(', ');
-      document.getElementById('music-wave').style.display = 'flex';
-    }
-  } catch { /* silent fail */ }
+async function sp(path, opts = {}, retry = true) {
+  const r = await fetch(SP + path, {
+    ...opts,
+    headers: { Authorization: `Bearer ${ANA_CONFIG.spotify.accessToken}`, 'Content-Type': 'application/json', ...(opts.headers || {}) },
+  });
+  if (r.status === 401 && retry && await spotifyRefreshToken()) return sp(path, opts, false);
+  return r;
 }
+
+function spMsg(t) { document.getElementById('sp-msg').textContent = t || ''; }
+function fmtMs(ms) { const s = Math.floor((ms || 0) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+
+function renderSpotify() {
+  const st = spState;
+  const item = st?.item;
+  document.getElementById('track-title').textContent = item ? item.name : 'Nothing playing';
+  document.getElementById('track-artist').textContent = item ? (item.artists || item.show && [item.show] || []).map(a => a.name).join(', ') : 'Pick a device or press ☀️';
+  const img = item?.album?.images?.[1]?.url || item?.album?.images?.[0]?.url || item?.images?.[0]?.url;
+  const art = document.getElementById('sp-art');
+  art.style.backgroundImage = img ? `url("${img}")` : '';
+  art.textContent = img ? '' : '🎵';
+  document.getElementById('sp-play').textContent = st?.is_playing ? '⏸' : '▶';
+  document.getElementById('music-wave').style.display = st?.is_playing ? 'flex' : 'none';
+  document.getElementById('sp-shuffle').classList.toggle('on', !!st?.shuffle_state);
+  const dur = item?.duration_ms || 0, pos = Math.min(st?.progress_ms || 0, dur);
+  document.getElementById('sp-bar').style.width = dur ? (pos / dur * 100) + '%' : '0';
+  document.getElementById('sp-pos').textContent = fmtMs(pos);
+  document.getElementById('sp-dur').textContent = fmtMs(dur);
+  const vol = document.getElementById('sp-volume');
+  if (st?.device && document.activeElement !== vol) {
+    vol.value = st.device.volume_percent ?? 50;
+    vol.disabled = st.device.supports_volume === false;
+  }
+  document.getElementById('sp-device-label').textContent = st?.device ? `on ${st.device.name}` : '';
+}
+
+async function loadSpotify() {
+  if (typeof ANA_CONFIG === 'undefined' || (!ANA_CONFIG.spotify?.accessToken && !ANA_CONFIG.spotify?.refreshToken)) {
+    document.getElementById('track-title').textContent = 'Connect Spotify';
+    document.getElementById('track-artist').textContent = 'Open setup.html → Connect Spotify';
+    return;
+  }
+  if (!ANA_CONFIG.spotify.accessToken) await spotifyRefreshToken();
+  try {
+    const r = await sp('/me/player?additional_types=episode');
+    if (r.status === 204) { spState = null; renderSpotify(); return; }
+    if (r.status === 403) { spMsg('Spotify says no: controls need Premium and the right permissions (reconnect in setup).'); return; }
+    if (!r.ok) return;
+    spState = await r.json();
+    spState._at = Date.now();
+    renderSpotify();
+    spMsg('');
+  } catch { /* silent */ }
+}
+
+// Local progress tick between polls
+clearInterval(spTick);
+spTick = setInterval(() => {
+  if (!spState?.is_playing || !spState.item) return;
+  const now = Date.now();
+  spState.progress_ms = (spState.progress_ms || 0) + (now - (spState._at || now));
+  spState._at = now;
+  if (spState.progress_ms >= spState.item.duration_ms) { loadSpotify(); return; }
+  renderSpotify();
+}, 1000);
+
+async function spAction(path, method = 'PUT', body) {
+  try {
+    const r = await sp(path, { method, body: body ? JSON.stringify(body) : undefined });
+    if (r.status === 404) spMsg('No active device. Open Spotify on your phone, PC or TV, or pick a device below.');
+    else if (r.status === 403) spMsg('Spotify refused: needs Premium and the control permission (reconnect in setup).');
+    else spMsg('');
+  } catch { spMsg('Could not reach Spotify'); }
+  setTimeout(loadSpotify, 400);
+}
+
+document.getElementById('sp-play').onclick = () => {
+  if (spState?.is_playing) { spState.is_playing = false; renderSpotify(); spAction('/me/player/pause'); }
+  else { if (spState) { spState.is_playing = true; spState._at = Date.now(); renderSpotify(); } spAction('/me/player/play'); }
+};
+document.getElementById('sp-next').onclick = () => spAction('/me/player/next', 'POST');
+document.getElementById('sp-prev').onclick = () => spAction('/me/player/previous', 'POST');
+document.getElementById('sp-shuffle').onclick = () => spAction(`/me/player/shuffle?state=${!spState?.shuffle_state}`);
+document.getElementById('sp-volume').onchange = e => spAction(`/me/player/volume?volume_percent=${e.target.value}`);
+document.querySelector('.sp-progress').onclick = e => {
+  const dur = spState?.item?.duration_ms; if (!dur) return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  spAction(`/me/player/seek?position_ms=${Math.round((e.clientX - rect.left) / rect.width * dur)}`);
+};
+document.getElementById('sp-morning').onclick = () => {
+  const link = localStorage.getItem('ana_spotify_playlist') || '';
+  const m = link.match(/(playlist|album)[/:]([A-Za-z0-9]+)/);
+  if (!m) { spMsg('Add your morning playlist link in setup.html'); return; }
+  const dev = document.getElementById('sp-devices').value;
+  spAction('/me/player/play' + (dev ? `?device_id=${dev}` : ''), 'PUT', { context_uri: `spotify:${m[1]}:${m[2]}` });
+};
+
+const spSelect = document.getElementById('sp-devices');
+async function loadDevices() {
+  try {
+    const r = await sp('/me/player/devices');
+    if (!r.ok) return;
+    const { devices = [] } = await r.json();
+    const cur = spSelect.value;
+    spSelect.innerHTML = '<option value="">Devices…</option>' + devices.map(d =>
+      `<option value="${d.id}" ${d.is_active ? 'selected' : ''}>${d.is_active ? '● ' : ''}${d.name}</option>`).join('');
+    if (cur && !devices.some(d => d.is_active)) spSelect.value = cur;
+    if (!devices.length) spMsg('No Spotify devices online. Open Spotify on a phone, PC or speaker.');
+  } catch { /* silent */ }
+}
+spSelect.onfocus = loadDevices;
+spSelect.onchange = () => spSelect.value && spAction('/me/player', 'PUT', { device_ids: [spSelect.value], play: true });
+
 loadSpotify();
-setInterval(loadSpotify, 30000);
+loadDevices();
+setInterval(loadSpotify, 10000);
+setInterval(loadDevices, 60000);
 
 /* ══════════════════════════════════════════════
    WEATHER — Open-Meteo (free, no API key)
