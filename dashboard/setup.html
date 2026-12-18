@@ -265,6 +265,18 @@
   </div>
 
   <div class="card">
+    <h2>🔌 Deltaco lamps &amp; socket (Tuya relay)</h2>
+    <div class="field">
+      <label>Tuya relay URL <small style="color:var(--muted)">(see dashboard/tuya-relay/README.md)</small></label>
+      <input type="text" id="tuyaUrl" placeholder="https://ana-tuya.yourname.workers.dev">
+    </div>
+    <div class="field">
+      <label>Dashboard token <small style="color:var(--muted)">(same text as the relay's DASH_TOKEN)</small></label>
+      <input type="password" id="tuyaToken" placeholder="••••••••">
+    </div>
+  </div>
+
+  <div class="card">
     <h2>📷 Tapo Camera (local)</h2>
     <div class="field">
       <label>Camera IP Address <small style="color:var(--muted)">(e.g. 192.168.1.139)</small></label>
@@ -314,6 +326,8 @@ const KEYS = {
   tapoPass:           'ana_tapo_pass',
   goveeKey:           'ana_govee_key',
   goveeProxy:         'ana_govee_proxy',
+  tuyaUrl:            'ana_tuya_url',
+  tuyaToken:          'ana_tuya_token',
 };
 
 function loadCurrent() {
@@ -356,6 +370,9 @@ function loadCurrent() {
     document.getElementById('goveeKey').placeholder = '(saved — paste to update)';
   const goveeProxy = localStorage.getItem('ana_govee_proxy');
   if (goveeProxy) document.getElementById('goveeProxy').placeholder = '✓ saved: ' + goveeProxy;
+  const tuyaUrl = localStorage.getItem('ana_tuya_url');
+  if (tuyaUrl) document.getElementById('tuyaUrl').placeholder = '✓ saved: ' + tuyaUrl;
+  if (localStorage.getItem('ana_tuya_token')) document.getElementById('tuyaToken').placeholder = '(saved — paste to update)';
 }
 
 function saveTokens() {
@@ -378,6 +395,8 @@ function saveTokens() {
     tapoPass:           document.getElementById('tapoPass').value.trim(),
     goveeKey:           document.getElementById('goveeKey').value.trim(),
     goveeProxy:         document.getElementById('goveeProxy').value.trim(),
+    tuyaUrl:            document.getElementById('tuyaUrl').value.trim(),
+    tuyaToken:          document.getElementById('tuyaToken').value.trim(),
   };
 
   if (fields.gmailScriptUrl && !/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(fields.gmailScriptUrl.split('?')[0])) {

@@ -113,6 +113,7 @@
 
     /* Lights (Govee) */
     .lights-card { overflow-y: auto; }
+    .deltaco-card { flex-shrink: 0; }
     .lights-status { margin-left: auto; font-size: 0.75rem; color: var(--accent2); letter-spacing: 0; text-transform: none; }
     .lights-msg { font-size: 0.9rem; color: var(--text2); }
     .lights-msg a { color: var(--accent2); }
@@ -298,6 +299,11 @@
       <div id="lights-card-body"><div class="lights-msg">Connecting to Govee…</div></div>
     </div>
 
+    <div class="card deltaco-card">
+      <div class="card-title">Deltaco <span class="lights-status" id="deltaco-status"></span></div>
+      <div id="deltaco-card-body"><div class="lights-msg">Connecting…</div></div>
+    </div>
+
   </section>
 
   <!-- ── COLUMN 5: SPOTIFY + NEWS ── -->
@@ -345,6 +351,7 @@
 <script src="config.default.js"></script>
 <script src="config.js" onerror=""></script>
 <script src="lights.js"></script>
+<script src="deltaco.js"></script>
 <script>
 /* ══════════════════════════════════════════════
    TV / GITHUB PAGES: load tokens from localStorage
