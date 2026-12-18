@@ -138,6 +138,20 @@
       border-radius: 10px; padding: 0.35rem 0.7rem; font-size: 0.8rem; cursor: pointer;
     }
     .light-btn.small { padding: 0.15rem 0.5rem; }
+    .cat-note {
+      font-size: 0.95rem; padding: 0.45rem 0.7rem; border-radius: 10px; margin-bottom: 0.5rem;
+      background: var(--bg3); color: var(--text2);
+    }
+    .cat-note.back { background: rgba(239,68,68,0.18); color: #fca5a5; font-weight: 600; }
+    .cat-row { display: flex; gap: 0.5rem; margin-bottom: 0.7rem; }
+    .cat-btn { flex: 1; }
+    .cat-btn:disabled { opacity: 0.4; }
+    .cat-btn.alert { background: rgba(239,68,68,0.3); border-color: #ef4444; animation: cat-pulse 1.2s ease-in-out infinite; }
+    @keyframes cat-pulse { 50% { box-shadow: 0 0 0 4px rgba(239,68,68,0.25); } }
+    .cat-lamp {
+      background: var(--bg2); color: var(--text); border: 1px solid var(--card-border);
+      border-radius: 8px; font-size: 0.75rem; max-width: 6.5rem;
+    }
     .light-btn.active { background: rgba(245,158,107,0.25); border-color: var(--warm); }
     .sunrise-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.7rem; font-size: 0.85rem; color: var(--text2); }
     .sunrise-bar span { flex: 1 0 100%; white-space: nowrap; }
