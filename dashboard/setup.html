@@ -388,6 +388,12 @@ function saveTokens() {
     stDevice:           document.getElementById('stDevice').value.trim(),
   };
 
+  if (fields.gmailScriptUrl && !/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(fields.gmailScriptUrl.split('?')[0])) {
+    const st = document.getElementById('saveStatus');
+    st.className = 'status error';
+    st.textContent = 'Email briefing: paste the Web app URL that ends in /exec (Deploy › New deployment › Web app). /dev and /library links do not work.';
+    return;
+  }
   let saved = 0;
   for (const [field, val] of Object.entries(fields)) {
     if (val) {
