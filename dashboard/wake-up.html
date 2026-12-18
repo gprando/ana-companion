@@ -171,6 +171,15 @@
     .gm-action { font-size:.85rem; line-height:1.3; }
     .gm-subject { font-size:.68rem; color:var(--text3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     #gmail-meta { cursor:pointer; }
+    .gm-add { margin-left:.4rem; width:1.4rem; height:1.4rem; border-radius:50%; border:1px solid var(--text3);
+              background:transparent; color:var(--text2); cursor:pointer; font-size:.8rem; line-height:1; }
+    .gm-add:hover { border-color:var(--accent); color:var(--accent2); }
+    .gm-add.done { background:var(--green); border-color:var(--green); color:#0a0a0f; cursor:default; }
+    .gm-top { align-items:center; }
+    .gm-top .gm-pr { margin-left:auto; }
+    .gm-addall { margin-top:.6rem; width:100%; padding:.4rem; border-radius:10px; border:1px dashed var(--text3);
+                 background:transparent; color:var(--text2); font-size:.75rem; cursor:pointer; }
+    .gm-addall:hover { border-color:var(--accent); color:var(--accent2); }
   </style>
 </head>
 <body>
@@ -445,6 +454,41 @@ setInterval(loadClimate, 2 * 60000);
    EMAIL BRIEFING — Gmail summarised by Gemini via your Apps Script web app
    Setup: apps-script/README.md; URL + token saved in setup.html
 ══════════════════════════════════════════════ */
+/* Briefing → TickTick Inbox (tap + per item, or Add all). Remembers what was added. */
+let GM_ITEMS = {}, TT_INBOX_ID = null;
+function gmKey(it) { return it.threadId ? 't:' + it.threadId : 'a:' + String(it.sender) + '|' + String(it.action); }
+function gmAdded() { try { return JSON.parse(localStorage.getItem('ana_gmail_added') || '{}'); } catch { return {}; } }
+async function ttInboxId() {
+  if (TT_INBOX_ID) return TT_INBOX_ID;
+  const d = await tt('/project/inbox/data').catch(() => null);
+  TT_INBOX_ID = d?.project?.id || d?.tasks?.[0]?.projectId || 'inbox';
+  return TT_INBOX_ID;
+}
+async function gmAddTask(btn) {
+  const it = GM_ITEMS[btn.dataset.key];
+  if (!it || btn.classList.contains('done')) return;
+  if (!ttToken()) { btn.title = 'Connect TickTick in setup first'; btn.textContent = '!'; return; }
+  btn.textContent = '…';
+  const pr = { high: 5, medium: 3, low: 1 }[String(it.priority).toLowerCase()] ?? 0;
+  try {
+    await tt('/task', { method: 'POST', body: JSON.stringify({
+      projectId: await ttInboxId(),
+      title: String(it.action || it.subject || 'Email follow-up').slice(0, 200),
+      content: [`From: ${it.sender || ''}`, it.subject ? `Subject: ${it.subject}` : '', it.link || ''].filter(Boolean).join('\n'),
+      priority: pr,
+      tags: ['email'],
+    }) });
+    const a = gmAdded(); a[btn.dataset.key] = new Date().toISOString(); 
+    // keep the list small: forget entries older than 30 days
+    for (const k in a) if (Date.now() - new Date(a[k]) > 30 * 864e5) delete a[k];
+    localStorage.setItem('ana_gmail_added', JSON.stringify(a));
+    btn.textContent = '✓'; btn.classList.add('done');
+    setTimeout(loadTickTickTasks, 800);
+  } catch (e) {
+    console.warn(e); btn.textContent = '!'; btn.title = 'Could not add to TickTick';
+  }
+}
+
 async function loadGmailBriefing(force) {
   const el = document.getElementById('gmail-briefing');
   const meta = document.getElementById('gmail-meta');
@@ -481,14 +525,25 @@ async function loadGmailBriefing(force) {
     if (data.error) throw new Error(data.error);
     const items = (data.items || []).map(it => {
       const pr = String(it.priority || 'low').toLowerCase();
+      const key = gmKey(it);
+      const added = gmAdded()[key];
       return `<li class="gm-item gm-${['high','medium','low'].includes(pr) ? pr : 'low'}">
-        <div class="gm-top"><span class="gm-sender">${esc(it.sender)}</span><span class="gm-pr">${esc(pr)}</span></div>
+        <div class="gm-top"><span class="gm-sender">${esc(it.sender)}</span><span class="gm-pr">${esc(pr)}</span>
+          <button class="gm-add ${added ? 'done' : ''}" data-key="${esc(key)}" title="Add to TickTick Inbox">${added ? '✓' : '+'}</button></div>
         <div class="gm-action">${esc(it.action)}</div>
         ${it.subject ? `<div class="gm-subject">${esc(it.subject)}</div>` : ''}
       </li>`;
     }).join('');
     el.innerHTML = `<p class="gm-summary">${esc(data.summary)}</p>
-      <ul class="gm-list">${items || '<li class="task-meta">Nothing urgent. 🌿</li>'}</ul>`;
+      <ul class="gm-list">${items || '<li class="task-meta">Nothing urgent. 🌿</li>'}</ul>
+      ${(data.items || []).length ? '<button class="gm-addall" id="gm-addall">+ Add all to TickTick</button>' : ''}`;
+    GM_ITEMS = Object.fromEntries((data.items || []).map(it => [gmKey(it), it]));
+    el.querySelectorAll('.gm-add:not(.done)').forEach(b => b.addEventListener('click', () => gmAddTask(b)));
+    document.getElementById('gm-addall')?.addEventListener('click', async e => {
+      e.target.disabled = true;
+      for (const b of el.querySelectorAll('.gm-add:not(.done)')) await gmAddTask(b);
+      e.target.textContent = '✓ Added to TickTick';
+    });
     const t = data.generatedAt ? new Date(data.generatedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
     const tag = data.source === 'fallback' ? ' · no AI' : (data.stale ? ' · earlier' : '');
     meta.textContent = `${data.count ?? 0} unread${t ? ' · ' + t : ''}${tag}`;
