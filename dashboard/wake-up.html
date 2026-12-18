@@ -6,6 +6,26 @@
   <title>ANA — Wake Up Mode</title>
   <link rel="stylesheet" href="style.css">
   <style>
+    /* Quote lives in the header now, so the middle column is music + calendar */
+    .dashboard {
+      grid-template-areas:
+        "header header header"
+        "tasks  bottom news  "
+        "tasks  bottom news  ";
+    }
+    .header-quote {
+      font-size: 0.95rem;
+      font-style: italic;
+      color: var(--text2);
+      margin-top: 6px;
+      max-width: 720px;
+    }
+    .header-quote .hq-author {
+      font-style: normal;
+      font-size: 0.75rem;
+      color: var(--accent2);
+      margin-left: 8px;
+    }
   </style>
 </head>
 <body>
@@ -18,6 +38,10 @@
       <div class="greeting">
         God morgon, <span class="name">Gabi</span> ☀️
         <span class="mode-pill wake-up"><span class="dot"></span>Wake Up</span>
+      </div>
+      <div class="header-quote">
+        <span class="hq-text" id="quote-text">Loading your morning quote…</span>
+        <span class="hq-author" id="quote-author">— ANA</span>
       </div>
       <div class="date-line" id="date-line">Loading date…</div>
     </div>
@@ -60,13 +84,6 @@
     </div>
 
   </section>
-
-  <!-- ── CENTER: QUOTE ── -->
-  <main class="card quote-card">
-    <div class="quote-mark">"</div>
-    <div class="quote-text" id="quote-text">Loading your morning quote…</div>
-    <div class="quote-author" id="quote-author">— ANA</div>
-  </main>
 
   <!-- ── BOTTOM CENTER: MUSIC + CALENDAR ── -->
   <div class="bottom-row">
