@@ -104,7 +104,14 @@
     if (!devices.length) { message('No Govee lamps found on this account.'); return; }
 
     const anyOn = devices.some(d => d.on);
+    const sr = sunriseSettings();
     body.innerHTML = `
+      <div class="sunrise-bar">
+        <span>🌅 Sunrise</span>
+        <input type="time" class="sunrise-time" value="${sr.time}" title="Sunrise start">
+        <button class="light-btn small ${sr.on ? 'active' : ''}" data-sunrise="toggle">${sr.on ? 'On' : 'Off'}</button>
+        <button class="light-btn small" data-sunrise="test" title="2-minute preview">${sunrise.running && sunrise.test ? 'Stop' : 'Test'}</button>
+      </div>
       <div class="lights-all">
         <button class="light-btn" data-all="1">All on</button>
         <button class="light-btn" data-all="0">All off</button>
@@ -151,6 +158,18 @@
   async function onClick(e) {
     const btn = e.target.closest('button');
     if (!btn) return;
+    if (btn.dataset.sunrise === 'toggle') {
+      const sr = sunriseSettings();
+      ls.setItem('ana_sunrise_on', sr.on ? '0' : '1');
+      if (sr.on) stopSunrise();
+      flash(sr.on ? 'Sunrise off' : 'Sunrise on at ' + sr.time);
+      render(); return;
+    }
+    if (btn.dataset.sunrise === 'test') {
+      if (sunrise.running) stopSunrise(); else runSunrise(2 * 60 * 1000, 0, true);
+      render(); return;
+    }
+    if (sunrise.running) { stopSunrise(); flash('Sunrise stopped'); }   // any manual control wins
     try {
       if (btn.dataset.all) {
         const on = btn.dataset.all === '1';
@@ -174,6 +193,10 @@
   }
 
   async function onChange(e) {
+    if (e.target.classList.contains('sunrise-time')) {
+      if (e.target.value) { ls.setItem('ana_sunrise_time', e.target.value); flash('Sunrise at ' + e.target.value); }
+      return;
+    }
     const sel = e.target.closest('select.light-music');
     if (!sel || sel.value === '') return;
     const d = devices[+sel.closest('.light').dataset.i];
@@ -185,6 +208,91 @@
       flash('🎵 ' + sel.options[sel.selectedIndex].text + ' on ' + d.name);
       render();
     } catch (err) { flash(err.message); }
+  }
+
+  /* ── Sunrise ─────────────────────────────────────
+     From the wake time, lamps go from warm and dim to
+     daylight and bright over SUNRISE_MS. Runs once a day
+     while this page is open. Any lamp button stops it. */
+  const SUNRISE_MS   = 20 * 60 * 1000;
+  const STEP_MS      = 60 * 1000;
+  const sunrise = { running: false, timer: null, test: false, last: {} };
+
+  function sunriseSettings() {
+    const cfgTime = (typeof ANA_CONFIG !== 'undefined' && ANA_CONFIG.personal && ANA_CONFIG.personal.wakeTime) || '05:30';
+    return {
+      time: ls.getItem('ana_sunrise_time') || cfgTime,
+      on: ls.getItem('ana_sunrise_on') !== '0',
+    };
+  }
+
+  const todayKey = () => new Date().toLocaleDateString('sv-SE');
+
+  function kelvinRange(d) {
+    const c = cap(d, 'colorTemperatureK');
+    if (!c) return null;
+    const r = (c.parameters && c.parameters.range) || {};
+    return { min: r.min || 2000, max: r.max || 6500 };
+  }
+
+  async function sunriseStep(p) {          // p: 0 → 1
+    const ease = p * p * (3 - 2 * p);      // smooth start and end
+    const bri = Math.max(1, Math.round(1 + ease * 99));
+    await Promise.all(devices.filter(d => d.online !== false).map(async d => {
+      try {
+        if (!d.on) { await setPower(d, true); }
+        const k = kelvinRange(d);
+        if (k) {
+          const lo = Math.max(k.min, 2000), hi = Math.min(k.max, 4500);
+          const kelvin = Math.round((lo + ease * (hi - lo)) / 50) * 50;
+          if (sunrise.last[d.device + 'k'] !== kelvin) {
+            await control(d, 'devices.capabilities.color_setting', 'colorTemperatureK', kelvin);
+            sunrise.last[d.device + 'k'] = kelvin;
+          }
+        }
+        if (cap(d, 'brightness') && sunrise.last[d.device + 'b'] !== bri) {
+          await control(d, 'devices.capabilities.range', 'brightness', bri);
+          sunrise.last[d.device + 'b'] = bri;
+          d.brightness = bri;
+        }
+      } catch { /* one lamp failing shouldn't stop the others */ }
+    }));
+    render();
+  }
+
+  function runSunrise(duration, elapsed, test) {
+    stopSunrise();
+    sunrise.running = true; sunrise.test = !!test; sunrise.last = {};
+    const startAt = Date.now() - (elapsed || 0);
+    const step = test ? 10 * 1000 : STEP_MS;
+    const tick = async () => {
+      if (!sunrise.running) return;
+      const p = Math.min(1, (Date.now() - startAt) / duration);
+      await sunriseStep(p);
+      if (p >= 1) { stopSunrise(); flash('🌅 Good morning!'); render(); return; }
+      sunrise.timer = setTimeout(tick, step);
+    };
+    flash(test ? '🌅 Sunrise preview (2 min)' : '🌅 Sunrise started');
+    tick();
+  }
+
+  function stopSunrise() {
+    sunrise.running = false; sunrise.test = false;
+    clearTimeout(sunrise.timer);
+  }
+
+  // Every 30 s: is it sunrise time today and not done yet?
+  function checkSunrise() {
+    const sr = sunriseSettings();
+    if (!sr.on || sunrise.running || !devices.length) return;
+    if (ls.getItem('ana_sunrise_last') === todayKey()) return;
+    const [h, m] = sr.time.split(':').map(Number);
+    const start = new Date(); start.setHours(h, m, 0, 0);
+    const elapsed = Date.now() - start.getTime();
+    if (elapsed >= 0 && elapsed < SUNRISE_MS) {
+      ls.setItem('ana_sunrise_last', todayKey());
+      runSunrise(SUNRISE_MS, elapsed, false);
+    }
   }
 
   /* ── Start ───────────────────────────────────── */
@@ -209,6 +317,8 @@
       render();
       await refreshStates();
       setInterval(refreshStates, STATE_EVERY);
+      checkSunrise();
+      setInterval(checkSunrise, 30 * 1000);
     } catch (err) {
       // A TypeError from fetch with no response almost always means the browser blocked it (CORS).
       if (err instanceof TypeError && !proxy()) {
@@ -219,7 +329,7 @@
     }
   }
 
-  window.ANA_LIGHTS = { start, reload: () => { ls.removeItem('ana_govee_devices'); return start(); } };
+  window.ANA_LIGHTS = { start, runSunrise, stopSunrise, reload: () => { ls.removeItem('ana_govee_devices'); return start(); } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 })();
