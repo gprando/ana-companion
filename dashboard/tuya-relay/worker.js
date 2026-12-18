@@ -86,13 +86,25 @@ function switchCode(status) {
 }
 
 async function listDevices(env) {
-  const list = await tuya(env, 'GET', '/v2.0/cloud/thing/device?page_size=50');
-  const devices = Array.isArray(list) ? list : (list && list.list) || [];
+  // Tuya allows at most 20 per page; follow last_id for more.
+  const devices = [];
+  let lastId = '';
+  for (let page = 0; page < 5; page++) {
+    const q = '/v2.0/cloud/thing/device?page_size=20' + (lastId ? '&last_id=' + encodeURIComponent(lastId) : '');
+    const r = await tuya(env, 'GET', q);
+    const batch = Array.isArray(r) ? r : (r && r.list) || [];
+    devices.push(...batch);
+    if (batch.length < 20) break;
+    lastId = batch[batch.length - 1].id;
+  }
   if (!devices.length) return [];
-  const ids = devices.map(d => d.id).join(',');
-  const statuses = await tuya(env, 'GET', '/v1.0/iot-03/devices/status?device_ids=' + ids);
+  const statuses = [];
+  for (let i = 0; i < devices.length; i += 20) {
+    const ids = devices.slice(i, i + 20).map(d => d.id).join(',');
+    statuses.push(...((await tuya(env, 'GET', '/v1.0/iot-03/devices/status?device_ids=' + ids)) || []));
+  }
   return devices.map(d => {
-    const st = (statuses || []).find(s => s.id === d.id);
+    const st = statuses.find(s => s.id === d.id);
     const code = switchCode(st && st.status);
     const sw = code && st.status.find(s => s.code === code);
     return {
