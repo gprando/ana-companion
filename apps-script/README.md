@@ -48,3 +48,12 @@ Only a small summary is stored in your own Google account (sleep, daily steps, r
 
 If Samsung Health doesn't write resting heart rate, the card shows the lowest heart rate of the night instead.
 After changing the script, use **Deploy › Manage deployments › Edit › New version** so the same URL keeps working.
+
+## If HC Webhook says "HTTP 405"
+Apps Script answers POSTs with a redirect, and HC Webhook follows it with another POST, which Google refuses (405). Put this free relay in between:
+1. <https://dash.cloudflare.com> → **Workers & Pages** → **Create** → **Hello World** worker, name it `ana-health`.
+2. **Edit code**, replace everything with [`health-relay-worker.js`](health-relay-worker.js), **Deploy**.
+3. Worker → **Settings → Variables and Secrets** → add a **Secret** `SCRIPT_URL` = your health `/exec` link (without `?token=`).
+4. In HC Webhook change the webhook URL to `https://ana-health.<your-name>.workers.dev/?token=YOUR_HEALTH_TOKEN`, then **Sync now**. The log should show 200.
+
+The dashboard keeps reading the Apps Script `/exec` link as before; only the phone uses the worker.
