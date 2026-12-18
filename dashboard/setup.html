@@ -247,6 +247,7 @@
     <div class="field">
       <label>Relay URL <small style="color:var(--muted)">(optional — only if the Lights card says the browser blocked Govee)</small></label>
       <input type="text" id="goveeProxy" placeholder="https://govee-relay.yourname.workers.dev">
+      <button type="button" class="btn secondary" style="padding:6px 14px;width:auto;font-size:0.8rem" onclick="localStorage.removeItem('ana_govee_proxy');localStorage.removeItem('ana_govee_devices');document.getElementById('goveeProxy').placeholder='https://govee-relay.yourname.workers.dev';this.textContent='✓ Relay removed'">✕ Remove saved relay</button>
     </div>
   </div>
 
