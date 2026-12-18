@@ -209,7 +209,8 @@
       <small style="color:var(--muted);display:block;margin-bottom:8px">
         1. In the <a href="https://developer.spotify.com/dashboard" target="_blank" style="color:var(--accent2)">Spotify Developer Dashboard</a>, open your app › Settings › Redirect URIs and add:<br>
         <code id="spRedirect" style="user-select:all"></code><br>
-        2. Paste your Client ID above, then click the button. Spotify will ask you to allow playback control.
+        2. Paste your Client ID above, then click the button. Spotify will ask you to allow playback control and playing in this browser.<br>
+        Already connected before? Click it again once so this screen can play music too.
       </small>
       <button class="btn" type="button" onclick="connectSpotify()">🎵 Connect Spotify</button>
       <div id="spConnectStatus" class="status" style="margin-top:8px"></div>
@@ -397,7 +398,7 @@ function clearTokens() {
 loadCurrent();
 
 /* ── Spotify: Authorization Code + PKCE (no secret needed, gets control scopes) ── */
-const SP_SCOPES = 'user-read-playback-state user-modify-playback-state user-read-currently-playing';
+const SP_SCOPES = 'user-read-playback-state user-modify-playback-state user-read-currently-playing streaming user-read-email user-read-private';
 const SP_REDIRECT = location.origin + location.pathname;
 document.getElementById('spRedirect').textContent = SP_REDIRECT;
 if (localStorage.getItem('ana_spotify_playlist'))
@@ -443,6 +444,7 @@ async function connectSpotify() {
     localStorage.setItem('ana_spotify_accessToken', d.access_token);
     localStorage.setItem('ana_spotify_refreshToken', d.refresh_token);
     localStorage.setItem('ana_spotify_pkce', '1');
+    localStorage.setItem('ana_spotify_scopes', d.scope || SP_SCOPES);
     st.className = 'status success'; st.textContent = '✓ Spotify connected with player controls.';
     loadCurrent();
   } catch (e) {
