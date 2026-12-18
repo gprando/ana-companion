@@ -31,6 +31,23 @@
     .col-week   { grid-area: week; }
     .health-soon { color: var(--text3); font-size: .9rem; line-height: 1.6; margin-top: .4rem; }
     .health-soon .hs-row { display:flex; justify-content:space-between; padding:.45rem 0; border-bottom:1px solid rgba(255,255,255,.05); }
+    #health-meta { cursor:pointer; }
+    .hs-sleep { margin:.2rem 0 .7rem; }
+    .hs-big { font-size:2rem; font-weight:700; line-height:1.1; }
+    .hs-big small { font-size:.85rem; font-weight:400; color:var(--text3); margin-left:.4rem; }
+    .hs-sub { font-size:.75rem; color:var(--text3); margin-top:.15rem; }
+    .hs-bar { display:flex; height:.55rem; border-radius:99px; overflow:hidden; margin:.5rem 0 .3rem; background:var(--bg3); }
+    .hs-bar span { display:block; height:100%; }
+    .hs-legend { display:flex; gap:.7rem; font-size:.68rem; color:var(--text3); flex-wrap:wrap; }
+    .hs-legend i { display:inline-block; width:.55rem; height:.55rem; border-radius:2px; margin-right:.25rem; vertical-align:middle; }
+    .hs-rows .hs-row { display:flex; justify-content:space-between; align-items:baseline; padding:.42rem 0; border-bottom:1px solid rgba(255,255,255,.05); font-size:.9rem; }
+    .hs-rows .hs-row b { font-size:1.05rem; }
+    .hs-rows .hs-row .hs-note { font-size:.7rem; color:var(--text3); margin-left:.3rem; font-weight:400; }
+    .hs-week { display:flex; align-items:flex-end; gap:.3rem; height:3.2rem; margin-top:.7rem; }
+    .hs-week div { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; gap:.15rem; }
+    .hs-week div span { width:100%; background:rgba(124,106,247,.45); border-radius:4px 4px 0 0; min-height:2px; }
+    .hs-week div.today span { background:var(--accent); }
+    .hs-week div em { font-style:normal; font-size:.6rem; color:var(--text3); }
     .week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .6rem; height: calc(100% - 2rem); }
     .wk-day { background: var(--bg3); border-radius: 12px; padding: .6rem .6rem; overflow: hidden; display:flex; flex-direction:column; gap:.35rem; }
     .wk-day.today { outline: 2px solid var(--accent); background: rgba(124,106,247,.12); }
@@ -224,17 +241,11 @@
     </div>
   </section>
 
-  <!-- ── TOP ROW, COLUMN 3: HEALTH SUMMARY (placeholder, built later) ── -->
+  <!-- ── TOP ROW, COLUMN 3: HEALTH SUMMARY (Samsung Health via Health Connect → Apps Script) ── -->
   <section class="col col-health">
     <div class="card grow" id="health-card">
-      <div class="card-title">Health summary</div>
-      <div class="health-soon">
-        <div class="hs-row"><span>😴 Sleep</span><span>—</span></div>
-        <div class="hs-row"><span>❤️ Resting HR</span><span>—</span></div>
-        <div class="hs-row"><span>🚶 Steps</span><span>—</span></div>
-        <div class="hs-row"><span>⚡ Energy</span><span>—</span></div>
-        <div style="margin-top:.8rem;font-size:.75rem;">Coming soon</div>
-      </div>
+      <div class="card-title">Health <span class="habit-summary" id="health-meta" title="Tap to refresh"></span></div>
+      <div id="health-body"><div class="loading">Loading health data…</div></div>
     </div>
   </section>
 
@@ -1162,6 +1173,80 @@ async function loadWeather() {
 loadWeather();
 setInterval(loadWeather, 10 * 60 * 1000); // refresh every 10 min
 
+
+
+/* ══════════════════════════════════════════════
+   HEALTH SUMMARY — Samsung Health → Health Connect → HC Webhook app
+   → apps-script/health-sync.gs → here. Keys: ana_health_url / ana_health_token
+══════════════════════════════════════════════ */
+function hsDur(sec) { if (sec == null) return '—'; const m = Math.round(sec / 60); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; }
+function hsTime(iso) { return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
+function hsNum(n) { return n == null ? '—' : Number(n).toLocaleString('sv-SE'); }
+async function loadHealth() {
+  const el = document.getElementById('health-body');
+  const meta = document.getElementById('health-meta');
+  const url = localStorage.getItem('ana_health_url');
+  const token = localStorage.getItem('ana_health_token') || '';
+  if (!url) {
+    el.innerHTML = '<div class="task-meta">Connect Samsung Health in <a href="setup.html" style="color:var(--accent2)">setup</a> (see apps-script/README.md).</div>';
+    return;
+  }
+  try {
+    const u = new URL(url); u.searchParams.set('token', token);
+    let res;
+    try { res = await fetch(u.toString(), { signal: AbortSignal.timeout(30000) }); }
+    catch { throw new Error('the health script could not be reached'); }
+    const raw = await res.text();
+    let d;
+    try { d = JSON.parse(raw); }
+    catch { throw new Error(/<html|<!doctype/i.test(raw) ? 'Google returned a web page. Deploy as Web app, access "Anyone", and use the /exec URL' : 'unexpected answer'); }
+    if (d.error === 'unauthorized') throw new Error('the token doesn\'t match HEALTH_TOKEN in Script Properties');
+    if (d.error) throw new Error(d.error);
+    if (!d.updatedAt) {
+      el.innerHTML = '<div class="task-meta">Connected. Waiting for the first sync from your phone (open HC Webhook › Sync now).</div>';
+      meta.textContent = '';
+      return;
+    }
+    const s = d.sleep;
+    const fresh = s && (Date.now() - new Date(s.end).getTime()) < 20 * 3600 * 1000;
+    let sleepHtml = '<div class="hs-sleep"><div class="hs-sub">😴 No sleep recorded yet</div></div>';
+    if (s) {
+      const tot = (s.stages.deep + s.stages.light + s.stages.rem + s.stages.awake) || 1;
+      const seg = [['deep', '#5b4bd6', 'Deep'], ['rem', '#4fb0e8', 'REM'], ['light', '#9d8ff5', 'Light'], ['awake', '#e8a04f', 'Awake']];
+      const avg = d.sleepAvg7 ? ` · 7-day avg ${hsDur(d.sleepAvg7)}` : '';
+      sleepHtml = `<div class="hs-sleep">
+        <div class="hs-sub">😴 ${fresh ? 'Last night' : 'Last sleep (' + new Date(s.end).toLocaleDateString('en-GB', { weekday: 'short' }) + ')'}</div>
+        <div class="hs-big">${hsDur(s.asleep)}<small>${hsTime(s.start)}–${hsTime(s.end)}</small></div>
+        ${s.hasStages ? `<div class="hs-bar">${seg.map(([k, c]) => `<span style="width:${(s.stages[k] / tot * 100).toFixed(1)}%;background:${c}"></span>`).join('')}</div>
+        <div class="hs-legend">${seg.map(([k, c, n]) => `<span><i style="background:${c}"></i>${n} ${hsDur(s.stages[k])}</span>`).join('')}</div>` : ''}
+        <div class="hs-sub">${avg.replace(/^ · /, '')}</div>
+      </div>`;
+    }
+    const rhr = d.restingHr
+      ? `<b>${d.restingHr.bpm}</b> bpm<span class="hs-note">avg ${d.restingHr.avg7}</span>`
+      : (d.lowHr && (d.lowHr.today || d.lowHr.yesterday) ? `<b>${d.lowHr.today || d.lowHr.yesterday}</b> bpm<span class="hs-note">lowest</span>` : '—');
+    const wk = (d.steps && d.steps.week) || [];
+    const max = Math.max(1, ...wk.map(w => w.steps || 0));
+    const bars = wk.map((w, i) => `<div class="${i === wk.length - 1 ? 'today' : ''}" title="${hsNum(w.steps)}">
+        <span style="height:${((w.steps || 0) / max * 100).toFixed(0)}%"></span>
+        <em>${new Date(w.date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'narrow' })}</em></div>`).join('');
+    el.innerHTML = `${sleepHtml}
+      <div class="hs-rows">
+        <div class="hs-row"><span>❤️ Resting HR</span><span>${rhr}</span></div>
+        <div class="hs-row"><span>🚶 Steps yesterday</span><span><b>${hsNum(d.steps.yesterday)}</b></span></div>
+        <div class="hs-row"><span>👟 Today so far</span><span><b>${hsNum(d.steps.today)}</b></span></div>
+      </div>
+      <div class="hs-week">${bars}</div>`;
+    const ago = Math.round((Date.now() - new Date(d.updatedAt).getTime()) / 60000);
+    meta.textContent = ago < 60 ? `synced ${ago} min ago` : ago < 1440 ? `synced ${Math.round(ago / 60)} h ago` : `synced ${Math.round(ago / 1440)} d ago`;
+  } catch (err) {
+    console.warn(err);
+    el.innerHTML = `<div class="task-meta">Couldn't load health data: ${esc(err.message)}.</div>`;
+  }
+}
+document.getElementById('health-meta').addEventListener('click', () => loadHealth());
+loadHealth();
+setInterval(loadHealth, 15 * 60 * 1000);
 
 </script>
 </body>
