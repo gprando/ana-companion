@@ -9,7 +9,7 @@ Note: since May 2026, asking Govee for a new key switches off the old one.
 
 ## 2. Save it on the TV/PC
 Open `setup.html`, paste the key under **Govee lamps**, press **Save**, then open `wake-up.html`.
-The **Lights** card in the climate column lists your lamps with on/off, brightness and, where the lamp supports it, a 🎵 music mode menu.
+The **Lights** card in the weather column lists your lamps with on/off, brightness and, where the lamp supports it, a 🎵 music mode menu.
 
 Music mode through the API uses the lamp's **own microphone**. Lamps that only do music mode with the phone's mic in the Govee app will not show the 🎵 menu.
 
