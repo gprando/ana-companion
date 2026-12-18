@@ -151,6 +151,19 @@
     .sp-row select { background:var(--bg3); color:var(--text); border:1px solid rgba(255,255,255,.08); border-radius:8px;
                      padding:.25rem .4rem; font-size:.75rem; max-width:38%; }
     .sp-msg { font-size:.72rem; color:var(--text3); margin-top:.4rem; min-height:1em; }
+    /* Email briefing */
+    .gm-body { overflow:hidden; }
+    .gm-summary { font-size:.88rem; line-height:1.45; color:var(--text); margin:.2rem 0 .7rem; }
+    .gm-list { list-style:none; display:flex; flex-direction:column; gap:.45rem; }
+    .gm-item { background:var(--bg3); border-radius:10px; padding:.45rem .65rem; border-left:3px solid var(--text3); }
+    .gm-item.gm-high { border-left-color:#f87171; }
+    .gm-item.gm-medium { border-left-color:var(--warm); }
+    .gm-top { display:flex; justify-content:space-between; font-size:.7rem; color:var(--text3); }
+    .gm-sender { font-weight:600; color:var(--text2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .gm-pr { text-transform:uppercase; letter-spacing:1px; font-size:.6rem; }
+    .gm-action { font-size:.85rem; line-height:1.3; }
+    .gm-subject { font-size:.68rem; color:var(--text3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    #gmail-meta { cursor:pointer; }
   </style>
 </head>
 <body>
@@ -298,11 +311,9 @@
       <div class="sp-msg" id="sp-msg"></div>
     </div>
 
-    <div class="card grow">
-      <div class="card-title">World this morning</div>
-      <ul class="news-list" id="news-list">
-        <li class="loading">Fetching headlines…</li>
-      </ul>
+    <div class="card grow" id="gmail-card">
+      <div class="card-title">Email briefing <span class="habit-summary" id="gmail-meta"></span></div>
+      <div id="gmail-briefing" class="gm-body"><div class="loading">Loading your morning briefing…</div></div>
     </div>
 
   </section>
@@ -428,88 +439,45 @@ loadClimate();
 setInterval(loadClimate, 60000);
 
 /* ══════════════════════════════════════════════
-   NEWS  — RSS via allorigins proxy
-   Falls back gracefully if offline
+   EMAIL BRIEFING — Gmail summarised by Gemini via your Apps Script web app
+   Setup: apps-script/README.md; URL + token saved in setup.html
 ══════════════════════════════════════════════ */
-const NEWS_FEEDS = [
-  { label: 'SVT',    url: 'https://www.svt.se/nyheter/rss.xml' },
-  { label: 'BBC',    url: 'https://feeds.bbci.co.uk/news/world/rss.xml' },
-  { label: 'Nature', url: 'https://www.nature.com/news.rss' },
-];
-
-async function fetchFeed(feed) {
-  // Try multiple CORS proxies in order
-  const proxyBuilders = [
-    u => ({ url: `https://api.allorigins.win/get?url=${encodeURIComponent(u)}`, json: true }),
-    u => ({ url: `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(u)}`, rss2json: true }),
-    u => ({ url: `https://corsproxy.io/?${encodeURIComponent(u)}`, json: false }),
-  ];
-  let xml = null;
-  for (const build of proxyBuilders) {
-    const { url: proxy, json, rss2json } = build(feed.url);
-    try {
-      const r = await fetch(proxy, { signal: AbortSignal.timeout(8000) });
-      if (!r.ok) continue;
-      if (rss2json) {
-        // rss2json returns JSON — convert to fake XML string for parser
-        const d = await r.json();
-        if (d.status !== 'ok') continue;
-        xml = d.items.slice(0, 5).map(i =>
-          `<item><title>${i.title}</title><link>${i.link}</link><description>${i.description||''}</description></item>`
-        ).join('');
-        xml = `<rss><channel>${xml}</channel></rss>`;
-        break;
-      }
-      let text;
-      if (json) { const j = await r.json(); text = j.contents; }
-      else { text = await r.text(); }
-      if (text && text.includes('<item')) { xml = text; break; }
-    } catch { continue; }
+async function loadGmailBriefing(force) {
+  const el = document.getElementById('gmail-briefing');
+  const meta = document.getElementById('gmail-meta');
+  const url = localStorage.getItem('ana_gmail_script_url');
+  const token = localStorage.getItem('ana_gmail_token') || '';
+  if (!url) {
+    el.innerHTML = '<div class="task-meta">Add your Apps Script URL in <a href="setup.html" style="color:var(--accent2)">setup</a> to see your email briefing.</div>';
+    return;
   }
-  if (!xml) throw new Error('All proxies failed');
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(xml, 'text/xml');
-  const items = [...doc.querySelectorAll('item')].slice(0, 2);
-  return items.map(item => ({
-    source: feed.label,
-    title: item.querySelector('title')?.textContent?.trim() ?? '',
-    pubDate: item.querySelector('pubDate')?.textContent?.trim() ?? '',
-  }));
-}
-
-async function loadNews() {
-  const list = document.getElementById('news-list');
   try {
-    const results = await Promise.allSettled(NEWS_FEEDS.map(fetchFeed));
-    const items = results
-      .filter(r => r.status === 'fulfilled')
-      .flatMap(r => r.value)
-      .slice(0, 6);
-
-    if (items.length === 0) throw new Error('No items');
-
-    list.innerHTML = items.map(it => `
-      <li class="news-item">
-        <div class="news-source">${it.source}</div>
-        <div class="news-headline">${it.title}</div>
-        ${it.pubDate ? `<div class="news-time">${formatNewsDate(it.pubDate)}</div>` : ''}
-      </li>
-    `).join('');
-  } catch {
-    list.innerHTML = `<li class="news-item">
-      <div class="news-source">ANA</div>
-      <div class="news-headline">Could not load news. Check your connection.</div>
-    </li>`;
+    const u = new URL(url);
+    u.searchParams.set('token', token);
+    if (force) u.searchParams.set('refresh', '1');
+    const res = await fetch(u.toString(), { signal: AbortSignal.timeout(60000) });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    const items = (data.items || []).map(it => {
+      const pr = String(it.priority || 'low').toLowerCase();
+      return `<li class="gm-item gm-${['high','medium','low'].includes(pr) ? pr : 'low'}">
+        <div class="gm-top"><span class="gm-sender">${esc(it.sender)}</span><span class="gm-pr">${esc(pr)}</span></div>
+        <div class="gm-action">${esc(it.action)}</div>
+        ${it.subject ? `<div class="gm-subject">${esc(it.subject)}</div>` : ''}
+      </li>`;
+    }).join('');
+    el.innerHTML = `<p class="gm-summary">${esc(data.summary)}</p>
+      <ul class="gm-list">${items || '<li class="task-meta">Nothing urgent. 🌿</li>'}</ul>`;
+    const t = data.generatedAt ? new Date(data.generatedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+    meta.textContent = `${data.count ?? 0} unread${t ? ' · ' + t : ''}`;
+  } catch (err) {
+    console.warn(err);
+    el.innerHTML = `<div class="task-meta">Couldn't load the briefing${String(err.message) === 'unauthorized' ? ': the token doesn\'t match your script' : ''}. Check the URL and token in setup.</div>`;
   }
 }
-
-function formatNewsDate(raw) {
-  try {
-    const d = new Date(raw);
-    return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-  } catch { return ''; }
-}
-loadNews();
+document.getElementById('gmail-meta').addEventListener('click', () => loadGmailBriefing(true));
+loadGmailBriefing();
+setInterval(loadGmailBriefing, 30 * 60 * 1000);
 
 /* ══════════════════════════════════════════════
    GOOGLE CALENDAR — today's events

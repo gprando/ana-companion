@@ -217,6 +217,19 @@
   </div>
 
   <div class="card">
+    <h2>📧 Email briefing (Gmail + Gemini)</h2>
+    <small style="color:var(--muted);display:block;margin-bottom:8px">Deploy the Apps Script first: see apps-script/README.md in the repo.</small>
+    <div class="field">
+      <label>Apps Script web app URL (/exec)</label>
+      <input type="text" id="gmailScriptUrl" placeholder="https://script.google.com/macros/s/.../exec">
+    </div>
+    <div class="field">
+      <label>Dashboard token (same as DASHBOARD_TOKEN in Script Properties)</label>
+      <input type="password" id="gmailToken" placeholder="long random string">
+    </div>
+  </div>
+
+  <div class="card">
     <h2>TickTick</h2>
     <div class="field">
       <label>Access Token</label>
@@ -276,6 +289,8 @@ const KEYS = {
   spotifyRefreshToken:'ana_spotify_refreshToken',
   spotifyAccessToken: 'ana_spotify_accessToken',
   spotifyPlaylist:    'ana_spotify_playlist',
+  gmailScriptUrl:     'ana_gmail_script_url',
+  gmailToken:         'ana_gmail_token',
   ticktickToken:      'ana_ticktick_token',
   tapoIp:             'ana_tapo_ip',
   tapoUser:           'ana_tapo_user',
@@ -294,6 +309,8 @@ function loadCurrent() {
     { label: 'Spotify Refresh Token', key: 'ana_spotify_refreshToken' },
     { label: 'TickTick Token',        key: 'ana_ticktick_token' },
     { label: 'Govee API Key',         key: 'ana_govee_key' },
+    { label: 'Email briefing URL',    key: 'ana_gmail_script_url' },
+    { label: 'Email briefing token',  key: 'ana_gmail_token' },
   ];
   const container = document.getElementById('statusItems');
   container.innerHTML = checks.map(c => {
@@ -332,6 +349,8 @@ function saveTokens() {
     spotifyRefreshToken:document.getElementById('spotifyRefreshToken').value.trim(),
     spotifyAccessToken: document.getElementById('spotifyAccessToken').value.trim(),
     spotifyPlaylist:    document.getElementById('spotifyPlaylist').value.trim(),
+    gmailScriptUrl:     document.getElementById('gmailScriptUrl').value.trim(),
+    gmailToken:         document.getElementById('gmailToken').value.trim(),
     ticktickToken:      document.getElementById('ticktickToken').value.trim(),
     tapoIp:             document.getElementById('tapoIp').value.trim(),
     tapoUser:           document.getElementById('tapoUser').value.trim(),
