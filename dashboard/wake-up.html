@@ -6,26 +6,70 @@
   <title>ANA — Wake Up Mode</title>
   <link rel="stylesheet" href="style.css">
   <style>
-    /* Quote lives in the header now, so the middle column is music + calendar */
+    /* ── 50" TV layout (1920×1080): header + 3 equal columns ── */
+    html { font-size: clamp(14px, 1.05vw, 22px); }
     .dashboard {
       grid-template-areas:
-        "header header header"
-        "tasks  bottom news  "
-        "tasks  bottom news  ";
+        "header header header  header header"
+        "today  habits agenda  climate side";
+      grid-template-rows: auto 1fr;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 1.4rem;
+      padding: 2rem 2.4rem 2.6rem;
     }
     .header-quote {
-      font-size: 0.95rem;
-      font-style: italic;
-      color: var(--text2);
-      margin-top: 6px;
-      max-width: 720px;
+      font-size: 1.05rem; font-style: italic; color: var(--text2);
+      margin-top: 0.4rem; max-width: 60vw;
     }
-    .header-quote .hq-author {
-      font-style: normal;
-      font-size: 0.75rem;
-      color: var(--accent2);
-      margin-left: 8px;
+    .header-quote .hq-author { font-style: normal; font-size: 0.8rem; color: var(--accent2); margin-left: 0.5rem; }
+
+    .col { display: flex; flex-direction: column; gap: 1.2rem; min-height: 0; }
+    .col-today  { grid-area: today; }
+    .col-habits { grid-area: habits; }
+    .col-agenda { grid-area: agenda; }
+    .col-climate{ grid-area: climate; }
+    .col-side   { grid-area: side; }
+    .climate-row { flex-wrap: wrap; gap: 1rem; }
+    .event { display:flex; gap:.7rem; align-items:flex-start; padding:.6rem .2rem; border-bottom:1px solid rgba(255,255,255,.05); }
+    .col > .card { min-height: 0; }
+    .grow { flex: 1; overflow: hidden; }
+
+    .section-label {
+      font-size: 0.7rem; letter-spacing: 2px; text-transform: uppercase;
+      color: var(--text3); margin: 0.9rem 0 0.5rem;
     }
+    .section-label:first-of-type { margin-top: 0; }
+    .count-pill {
+      margin-left: 0.5rem; padding: 0.05rem 0.5rem; border-radius: 99px;
+      background: rgba(124,106,247,0.15); color: var(--accent2); font-size: 0.7rem; letter-spacing: 0;
+    }
+    .task-list { gap: 0.55rem; }
+    .task-item .task-text { font-size: 1.05rem; }
+    .task-meta.overdue { color: var(--warm); }
+
+    /* Habits */
+    .habit-list { list-style: none; display: flex; flex-direction: column; gap: 0.35rem; }
+    .habit {
+      display: flex; align-items: center; gap: 0.8rem;
+      padding: 0.4rem 0.7rem; border-radius: 12px;
+      background: var(--bg3); cursor: pointer; transition: opacity .4s;
+    }
+    .habit-icon {
+      width: 1.7rem; height: 1.7rem; border-radius: 50%; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; font-size: 1.1rem;
+    }
+    .habit-name { flex: 1; font-size: 0.95rem; }
+    .habit-progress { font-size: 0.7rem; color: var(--text3); white-space: nowrap; }
+    .habit.done { opacity: 0.45; }
+    .habit.done .habit-name { text-decoration: line-through; }
+    .habit .tick {
+      width: 1.4rem; height: 1.4rem; border-radius: 50%; border: 2px solid var(--text3);
+      display: flex; align-items: center; justify-content: center; font-size: 0.8rem; flex-shrink: 0;
+    }
+    .habit.done .tick { background: var(--green); border-color: var(--green); color: #0a0a0f; }
+    .habit-summary { font-size: 0.8rem; color: var(--text2); margin-left: auto; letter-spacing: 0; text-transform: none; }
+
+    .music-bar { margin-top: 0.4rem; }
   </style>
 </head>
 <body>
@@ -51,17 +95,54 @@
     </div>
   </header>
 
-  <!-- ── LEFT: TASKS ── -->
-  <section class="tasks-panel">
-
-    <div class="card" style="flex:1;">
-      <div class="card-title">Today's focus</div>
-      <ul class="task-list" id="task-list">
+  <!-- ── COLUMN 1: TICKTICK TODAY + INBOX ── -->
+  <section class="col col-today">
+    <div class="card grow">
+      <div class="card-title">Today</div>
+      <ul class="task-list" id="today-list">
         <li class="loading">Connecting to TickTick…</li>
       </ul>
+      <div class="section-label">Inbox <span class="count-pill" id="inbox-count">0</span></div>
+      <ul class="task-list" id="inbox-list"></ul>
+    </div>
+  </section>
+
+  <!-- ── COLUMN 2: TICKTICK HABITS ── -->
+  <section class="col col-habits">
+    <div class="card grow">
+      <div class="card-title">Habits <span class="habit-summary" id="habit-summary"></span></div>
+      <div id="habit-groups"><div class="loading">Loading habits…</div></div>
+    </div>
+  </section>
+
+  <!-- ── COLUMN 3: NEXT UP (Google Calendar) ── -->
+  <section class="col col-agenda">
+    <div class="card grow">
+      <div class="card-title">Next up</div>
+      <div id="next-event" class="loading">Loading calendar…</div>
+    </div>
+  </section>
+
+  <!-- ── COLUMN 4: WEATHER + HOME CLIMATE ── -->
+  <section class="col col-climate">
+
+    <div class="card" id="weather-card">
+      <div class="card-title">☁️ Sundbyberg</div>
+      <div id="weather-main" style="display:flex;align-items:center;gap:16px;margin-bottom:12px;">
+        <div id="weather-icon" style="font-size:3.2rem;line-height:1;">—</div>
+        <div>
+          <div id="weather-temp" style="font-size:2.4rem;font-weight:700;color:var(--text);">—</div>
+          <div id="weather-feels" style="font-size:0.9rem;color:var(--muted);">Feels like —</div>
+          <div id="weather-desc" style="font-size:0.9rem;color:var(--muted);">—</div>
+        </div>
+        <div style="margin-left:auto;text-align:right;">
+          <div id="weather-wind" style="font-size:0.9rem;color:var(--muted);">💨 —</div>
+          <div id="weather-humidity" style="font-size:0.9rem;color:var(--muted);">💧 —</div>
+        </div>
+      </div>
+      <div id="weather-hours" style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;"></div>
     </div>
 
-    <!-- Climate -->
     <div class="card climate-card">
       <div class="card-title">Home climate</div>
       <div class="climate-row">
@@ -85,11 +166,10 @@
 
   </section>
 
-  <!-- ── BOTTOM CENTER: MUSIC + CALENDAR ── -->
-  <div class="bottom-row">
+  <!-- ── COLUMN 5: SPOTIFY + NEWS ── -->
+  <section class="col col-side">
 
-    <!-- Music -->
-    <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+    <div class="card">
       <div class="card-title">Now playing</div>
       <div class="music-bar">
         <span class="music-icon">🎵</span>
@@ -103,44 +183,16 @@
       </div>
     </div>
 
-    <!-- Next calendar event -->
-    <div class="card">
-      <div class="card-title">Next up</div>
-      <div id="next-event" class="loading">Loading calendar…</div>
-    </div>
-
-  </div>
-
-  <!-- ── RIGHT: WEATHER + NEWS ── -->
-  <section class="news-panel">
-
-    <div class="card" id="weather-card">
-      <div class="card-title">☁️ Sundbyberg</div>
-      <div id="weather-main" style="display:flex;align-items:center;gap:16px;margin-bottom:12px;">
-        <div id="weather-icon" style="font-size:2.8rem;line-height:1;">—</div>
-        <div>
-          <div id="weather-temp" style="font-size:2rem;font-weight:700;color:var(--text);">—</div>
-          <div id="weather-feels" style="font-size:0.85rem;color:var(--muted);">Feels like —</div>
-          <div id="weather-desc" style="font-size:0.85rem;color:var(--muted);">—</div>
-        </div>
-        <div style="margin-left:auto;text-align:right;">
-          <div id="weather-wind" style="font-size:0.85rem;color:var(--muted);">💨 —</div>
-          <div id="weather-humidity" style="font-size:0.85rem;color:var(--muted);">💧 —</div>
-        </div>
-      </div>
-      <div id="weather-hours" style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;"></div>
-    </div>
-
-    <div class="card" style="flex:1;">
+    <div class="card grow">
       <div class="card-title">World this morning</div>
       <ul class="news-list" id="news-list">
         <li class="loading">Fetching headlines…</li>
       </ul>
     </div>
+
   </section>
 
 </div>
-
 <div class="ana-sig">ANA Companion · Wake Up</div>
 
 <script src="config.default.js"></script>
@@ -344,121 +396,6 @@ function formatNewsDate(raw) {
 loadNews();
 
 /* ══════════════════════════════════════════════
-   TASKS  — TickTick OAuth2
-   Requires: ANA_CONFIG.ticktick.accessToken
-   Falls back to a motivational placeholder.
-══════════════════════════════════════════════ */
-async function loadTasks() {
-  const list = document.getElementById('task-list');
-  if (typeof ANA_CONFIG === 'undefined' || !ANA_CONFIG.ticktick?.accessToken) {
-    showTaskPlaceholder(list);
-    return;
-  }
-  try {
-    // TickTick Open API v1 (OAuth2) — get all projects, then undone tasks
-    const projR = await fetch('https://ticktick.com/open/v1/project', {
-      headers: { Authorization: `Bearer ${ANA_CONFIG.ticktick.accessToken}` }
-    });
-    if (!projR.ok) throw new Error('Projects API error ' + projR.status);
-    const projects = await projR.json();
-    // Gather tasks from all projects
-    const allTasks = [];
-    for (const proj of projects.slice(0, 10)) {
-      try {
-        const tr = await fetch(`https://ticktick.com/open/v1/project/${proj.id}/data`, {
-          headers: { Authorization: `Bearer ${ANA_CONFIG.ticktick.accessToken}` }
-        });
-        if (!tr.ok) continue;
-        const pd = await tr.json();
-        (pd.tasks || []).forEach(t => allTasks.push({...t, projectName: proj.name}));
-      } catch { continue; }
-    }
-    const tasks = allTasks.filter(t => t.status === 0 || t.status == null);
-    if (!tasks.length) {
-      list.innerHTML = `<li class="task-item"><div class="task-text">No tasks due today 🎉</div></li>`;
-      return;
-    }
-    // Sort: priority 1 (high) first
-    tasks.sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0));
-    const topTasks = tasks.slice(0, 7);
-    list.innerHTML = topTasks.map((t, i) => `
-      <li class="task-item ${i === 0 ? 'priority' : ''}" data-id="${t.id}" data-project="${t.projectId}" style="cursor:pointer">
-        <div class="task-check" id="check-${t.id}"></div>
-        <div>
-          <div class="task-text" id="text-${t.id}">${t.title}</div>
-          ${t.dueDate ? `<div class="task-meta">${formatTaskTime(t.dueDate)}</div>` : ''}
-        </div>
-        ${i === 0 ? `<span class="priority-badge">★ today</span>` : ''}
-      </li>
-    `).join('');
-
-    // Click to complete
-    list.querySelectorAll('.task-item').forEach(li => {
-      li.addEventListener('click', async () => {
-        const taskId = li.dataset.id;
-        const projectId = li.dataset.project;
-        const check = document.getElementById('check-' + taskId);
-        const text = document.getElementById('text-' + taskId);
-        // Optimistic UI
-        check.style.background = 'var(--accent)';
-        check.style.borderColor = 'var(--accent)';
-        check.innerHTML = '✓';
-        check.style.color = '#fff';
-        check.style.display = 'flex';
-        check.style.alignItems = 'center';
-        check.style.justifyContent = 'center';
-        text.style.textDecoration = 'line-through';
-        text.style.opacity = '0.5';
-        try {
-          await fetch(`https://ticktick.com/open/v1/project/${projectId}/task/${taskId}/complete`, {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${ANA_CONFIG.ticktick.accessToken}` }
-          });
-        } catch { /* silent fail — UI already updated */ }
-        // Fade out after 1s
-        setTimeout(() => { li.style.transition = 'opacity 0.5s'; li.style.opacity = '0'; }, 1000);
-        setTimeout(() => { li.remove(); }, 1500);
-      });
-    });
-  } catch {
-    showTaskPlaceholder(list);
-  }
-}
-
-function formatTaskTime(iso) {
-  try {
-    const d = new Date(iso);
-    return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-  } catch { return ''; }
-}
-
-function showTaskPlaceholder(list) {
-  list.innerHTML = `
-    <li class="task-item priority">
-      <div class="task-check"></div>
-      <div>
-        <div class="task-text">Set up TickTick API token</div>
-        <div class="task-meta">See config/config.example.js</div>
-      </div>
-      <span class="priority-badge">★ today</span>
-    </li>
-    <li class="task-item">
-      <div class="task-check"></div>
-      <div class="task-text">Go to the gym 💪</div>
-    </li>
-    <li class="task-item">
-      <div class="task-check"></div>
-      <div class="task-text">Start deep work block at 08:30</div>
-    </li>
-    <li class="task-item">
-      <div class="task-check"></div>
-      <div class="task-text">SFI tonight — 17:30</div>
-    </li>
-  `;
-}
-loadTasks();
-
-/* ══════════════════════════════════════════════
    GOOGLE CALENDAR — today's events
    Calendars: Personal (profgabiprando@gmail.com)
               Calendar / Outlook import (uvart9flrktnnp77...)
@@ -551,7 +488,7 @@ async function loadNextEvent() {
       return;
     }
 
-    el.innerHTML = upcoming.slice(0, 3).map(ev => {
+    el.innerHTML = upcoming.slice(0, 8).map(ev => {
       const start = ev.start?.dateTime ?? ev.start?.date;
       const isAllDay = !ev.start?.dateTime;
       const time = isAllDay
@@ -570,6 +507,220 @@ async function loadNextEvent() {
 }
 loadNextEvent();
 setInterval(loadNextEvent, 5 * 60 * 1000); // refresh every 5 min
+
+/* ══════════════════════════════════════════════
+   TICKTICK — Today + Inbox (column 1) and Habits (column 2)
+   Open API: https://developer.ticktick.com/docs/openapi.md
+   Token: TickTick > Settings > Account > API Token, saved via setup.html
+══════════════════════════════════════════════ */
+const TT_BASE = 'https://api.ticktick.com/open/v1';
+
+function ttToken() {
+  return (typeof ANA_CONFIG !== 'undefined' && ANA_CONFIG.ticktick?.accessToken) || '';
+}
+async function tt(path, opts = {}) {
+  const r = await fetch(TT_BASE + path, {
+    ...opts,
+    headers: { Authorization: `Bearer ${ttToken()}`, 'Content-Type': 'application/json', ...(opts.headers || {}) },
+  });
+  if (!r.ok) throw new Error(`TickTick ${path} → ${r.status}`);
+  const txt = await r.text();
+  return txt ? JSON.parse(txt) : null;
+}
+function ttDate(d) { // "2026-07-01T00:00:00+0000"
+  return d.toISOString().replace(/\.\d{3}Z$/, '+0000');
+}
+function stamp(d) { return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
+function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+/* ── Tasks ── */
+function taskRow(t, todayStart) {
+  let meta = '';
+  if (t.dueDate) {
+    const d = new Date(t.dueDate);
+    if (d < todayStart) meta = `<div class="task-meta overdue">Overdue · ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</div>`;
+    else if (!t.isAllDay) meta = `<div class="task-meta">${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</div>`;
+  }
+  const high = t.priority === 5;
+  return `<li class="task-item ${high ? 'priority' : ''}" data-id="${esc(t.id)}" data-project="${esc(t.projectId)}" style="cursor:pointer">
+    <div class="task-check"></div>
+    <div><div class="task-text">${esc(t.title)}</div>${meta}</div>
+    ${high ? '<span class="priority-badge">★ high</span>' : ''}
+  </li>`;
+}
+
+function wireComplete(list) {
+  list.querySelectorAll('.task-item[data-id]').forEach(li => {
+    li.addEventListener('click', async () => {
+      const check = li.querySelector('.task-check');
+      check.style.cssText = 'background:var(--accent);border-color:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center';
+      check.textContent = '✓';
+      li.querySelector('.task-text').style.cssText = 'text-decoration:line-through;opacity:.5';
+      try { await tt(`/project/${li.dataset.project}/task/${li.dataset.id}/complete`, { method: 'POST' }); } catch {}
+      setTimeout(() => { li.style.transition = 'opacity .5s'; li.style.opacity = '0'; }, 1000);
+      setTimeout(() => li.remove(), 1500);
+    }, { once: true });
+  });
+}
+
+async function loadTickTickTasks() {
+  const todayEl = document.getElementById('today-list');
+  const inboxEl = document.getElementById('inbox-list');
+  if (!ttToken()) {
+    todayEl.innerHTML = `<li class="task-item"><div><div class="task-text">Connect TickTick</div><div class="task-meta">Open setup.html and paste your TickTick API token</div></div></li>`;
+    return;
+  }
+  try {
+    const now = new Date();
+    const todayStart = new Date(now); todayStart.setHours(0, 0, 0, 0);
+    const todayEnd = new Date(now); todayEnd.setHours(23, 59, 59, 999);
+    const from = new Date(todayStart); from.setDate(from.getDate() - 13); // API max range is 14 days
+
+    const [dated, inboxData] = await Promise.all([
+      tt('/task/undone', { method: 'POST', body: JSON.stringify({ startDate: ttDate(from), endDate: ttDate(todayEnd) }) }),
+      tt('/project/inbox/data').catch(() => ({ tasks: [] })),
+    ]);
+
+    const today = (dated || [])
+      .filter(t => t.dueDate && new Date(t.dueDate) <= todayEnd)
+      .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || new Date(a.dueDate) - new Date(b.dueDate));
+    const todayIds = new Set(today.map(t => t.id));
+    const inbox = (inboxData?.tasks || [])
+      .filter(t => (t.status ?? 0) === 0 && !todayIds.has(t.id))
+      .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+
+    todayEl.innerHTML = today.length
+      ? today.slice(0, 8).map(t => taskRow(t, todayStart)).join('')
+      : `<li class="task-item"><div class="task-text">Nothing due today 🎉</div></li>`;
+    inboxEl.innerHTML = inbox.slice(0, 6).map(t => taskRow(t, todayStart)).join('')
+      + (inbox.length > 6 ? `<li class="task-meta" style="padding-left:.5rem">+ ${inbox.length - 6} more in Inbox</li>` : '');
+    document.getElementById('inbox-count').textContent = inbox.length;
+    wireComplete(todayEl); wireComplete(inboxEl);
+  } catch (e) {
+    console.warn(e);
+    todayEl.innerHTML = `<li class="task-item"><div><div class="task-text">Couldn't reach TickTick</div><div class="task-meta">Check the API token in setup.html</div></div></li>`;
+  }
+}
+
+/* ── Habits ── */
+const HABIT_EMOJI = {
+  habit_eat_breakfast: '🍳', habit_early_to_bed: '🌙', habit_exercising: '🏋️', habit_brush_teeth: '🪥',
+  habit_smile_to_yourself: '😁', habit_stretch: '🤸', habit_cleaning: '🧽', habit_keep_calm: '🫧',
+  habit_drink_water: '💧', habit_do_homework: '📚', habit_reading: '📖', habit_yoga: '🧘',
+  habit_take_medicine: '💊', habit_cat_keeper: '🐱', habit_daily_check_in: '✅',
+};
+function habitEmoji(h) {
+  if (h.iconRes?.startsWith('txt_')) return h.iconRes.slice(4).trim() || '•';
+  return HABIT_EMOJI[h.iconRes] || '•';
+}
+function parseRule(rule = '') {
+  const o = {};
+  rule.replace(/^RRULE:/, '').split(';').forEach(p => { const [k, v] = p.split('='); if (k) o[k] = v; });
+  return o;
+}
+function stampToDate(s) { return new Date(Math.floor(s / 10000), Math.floor(s / 100) % 100 - 1, s % 100); }
+const DAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+
+// Is the habit on today's list? Returns { due, weekly: {done, target} }
+function habitToday(h, today, doneThisWeek) {
+  const r = parseRule(h.repeatRule);
+  if (r.TT_TIMES) {                                   // "N times per week"
+    const target = +r.TT_TIMES;
+    return { due: true, weekly: { done: doneThisWeek, target } };
+  }
+  if (r.BYDAY) return { due: r.BYDAY.split(',').includes(DAY_CODES[today.getDay()]) };
+  if (r.FREQ === 'DAILY') {
+    const n = +(r.INTERVAL || 1);
+    if (n === 1 || !h.targetStartDate) return { due: true };
+    const days = Math.round((today - stampToDate(h.targetStartDate)) / 864e5);
+    return { due: days >= 0 && days % n === 0 };
+  }
+  return { due: true };
+}
+
+let HABIT_SECTIONS = null;
+async function loadHabits() {
+  const box = document.getElementById('habit-groups');
+  if (!ttToken()) { box.innerHTML = `<div class="task-meta">Connect TickTick in setup.html to see your habits</div>`; return; }
+  try {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const monday = new Date(today); monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+    if (!HABIT_SECTIONS) HABIT_SECTIONS = await tt('/habit/sections').catch(() => []);
+    const habits = (await tt('/habit')).filter(h => (h.status ?? 0) === 0);
+    const ids = habits.map(h => h.id);
+    const checkins = ids.length
+      ? await tt(`/habit/checkins?habitIds=${ids.join(',')}&from=${stamp(monday)}&to=${stamp(today)}`).catch(() => [])
+      : [];
+
+    const byHabit = {};
+    (checkins || []).forEach(c => (c.checkins || []).forEach(ci => {
+      (byHabit[c.habitId] ||= []).push(ci);
+    }));
+    const todayStamp = stamp(today);
+
+    const rows = [];
+    for (const h of habits) {
+      const cis = byHabit[h.id] || [];
+      const goal = h.goal || 1;
+      const isDone = ci => (ci.value ?? 0) >= (ci.goal ?? goal);
+      const todayCi = cis.find(ci => ci.stamp === todayStamp);
+      const doneToday = todayCi ? isDone(todayCi) : false;
+      const doneThisWeek = cis.filter(isDone).length;
+      const info = habitToday(h, today, doneThisWeek);
+      if (!info.due) continue;
+      if (info.weekly && info.weekly.done >= info.weekly.target && !doneToday) continue; // weekly goal met
+      let progress = '';
+      if (info.weekly) progress = `${info.weekly.done}/${info.weekly.target} wk`;
+      else if (goal > 1) progress = `${todayCi?.value ?? 0}/${goal}`;
+      rows.push({ h, doneToday, progress, value: todayCi?.value ?? 0, goal });
+    }
+
+    // Group by TickTick habit section, in TickTick's order
+    const secOrder = (HABIT_SECTIONS || []).map(s => s.id);
+    const secName = Object.fromEntries((HABIT_SECTIONS || []).map(s => [s.id, s.name]));
+    const groups = {};
+    rows.forEach(r => (groups[r.h.sectionId || '-1'] ||= []).push(r));
+    const keys = Object.keys(groups).sort((a, b) => {
+      const ia = secOrder.indexOf(a), ib = secOrder.indexOf(b);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    });
+
+    const done = rows.filter(r => r.doneToday).length;
+    document.getElementById('habit-summary').textContent = rows.length ? `${done}/${rows.length} done` : '';
+    if (!rows.length) { box.innerHTML = `<div class="task-meta">No habits today 🌿</div>`; return; }
+
+    box.innerHTML = keys.map(k => {
+      const label = secName[k] && !/^_/.test(secName[k]) ? secName[k] : (k === '-1' ? 'Anytime' : 'Other');
+      const items = groups[k]
+        .sort((a, b) => a.doneToday - b.doneToday || (a.h.sortOrder ?? 0) - (b.h.sortOrder ?? 0))
+        .map(r => `<li class="habit ${r.doneToday ? 'done' : ''}" data-id="${esc(r.h.id)}" data-value="${r.value}" data-goal="${r.goal}">
+          <span class="habit-icon" style="background:${esc(r.h.color || '#7c6af7')}33">${esc(habitEmoji(r.h))}</span>
+          <span class="habit-name">${esc(r.h.name.trim())}</span>
+          ${r.progress ? `<span class="habit-progress">${r.progress}</span>` : ''}
+          <span class="tick">${r.doneToday ? '✓' : ''}</span>
+        </li>`).join('');
+      return `<div class="section-label">${esc(label)}</div><ul class="habit-list">${items}</ul>`;
+    }).join('');
+
+    // Tap to check in (adds one step; Boolean habits complete in one tap)
+    box.querySelectorAll('.habit:not(.done)').forEach(li => li.addEventListener('click', async () => {
+      const value = Math.min(+li.dataset.value + 1, +li.dataset.goal);
+      try {
+        await tt(`/habit/${li.dataset.id}/checkin`, { method: 'POST',
+          body: JSON.stringify({ stamp: todayStamp, value, goal: +li.dataset.goal }) });
+      } catch {}
+      loadHabits();
+    }, { once: true }));
+  } catch (e) {
+    console.warn(e);
+    box.innerHTML = `<div class="task-meta">Couldn't load habits from TickTick</div>`;
+  }
+}
+
+loadTickTickTasks();
+loadHabits();
+setInterval(loadTickTickTasks, 5 * 60 * 1000);
+setInterval(loadHabits, 5 * 60 * 1000);
 
 /* ══════════════════════════════════════════════
    SPOTIFY — currently playing + auto token refresh
