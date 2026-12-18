@@ -2,8 +2,10 @@
    Signs Tuya Cloud API calls with your project's secret, so the secret never
    reaches the browser. No IFTTT, no credits.
 
-   GET  /devices             → [{"id","name","category","online","on","kind"}]
+   GET  /devices             → [{"id","name","category","online","on","kind","color"}]
    POST /devices/{id}  {"on": true|false}
+                       {"color": "#ff0000"}   colour lamps only
+                       {"kelvin": 2700}       white (warm 2700 … cool 6500)
 
    Every request needs header  X-Ana-Token: <DASH_TOKEN>  and must come from ALLOWED_ORIGIN.
 
@@ -107,21 +109,59 @@ async function listDevices(env) {
     const st = statuses.find(s => s.id === d.id);
     const code = switchCode(st && st.status);
     const sw = code && st.status.find(s => s.code === code);
+    const codes = ((st && st.status) || []).map(x => x.code);
     return {
       id: d.id, name: d.customName || d.name, category: d.category,
       kind: KIND[d.category] || 'device',
       online: d.isOnline !== false,
       on: sw ? sw.value === true : null,
+      color: codes.includes('colour_data_v2') || codes.includes('colour_data'),
+      white: codes.includes('temp_value_v2') || codes.includes('temp_value'),
     };
   }).filter(d => d.on !== null);
 }
 
-async function setPower(env, id, on) {
-  const st = await tuya(env, 'GET', `/v1.0/iot-03/devices/${encodeURIComponent(id)}/status`);
-  const code = switchCode(st);
-  if (!code) throw new Error('This device has no on/off switch');
-  await tuya(env, 'POST', `/v1.0/iot-03/devices/${encodeURIComponent(id)}/commands`, { commands: [{ code, value: !!on }] });
-  return { id, on: !!on };
+function hexToHsv(hex) {
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let h = 0;
+  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: Math.round((h * 60 + 360) % 360), s: max ? d / max : 0, v: max };
+}
+
+async function setDevice(env, id, body) {
+  const path = `/v1.0/iot-03/devices/${encodeURIComponent(id)}`;
+  const st = await tuya(env, 'GET', path + '/status');
+  const codes = (st || []).map(x => x.code);
+  const commands = [];
+  const sw = switchCode(st);
+
+  if (typeof body.on === 'boolean') {
+    if (!sw) throw new Error('This device has no on/off switch');
+    commands.push({ code: sw, value: body.on });
+  }
+  if (body.color) {
+    const hsv = hexToHsv(body.color);
+    if (codes.includes('colour_data_v2')) {
+      commands.push({ code: 'colour_data_v2', value: { h: hsv.h, s: Math.round(hsv.s * 1000), v: Math.max(10, Math.round(hsv.v * 1000)) } });
+    } else if (codes.includes('colour_data')) {
+      commands.push({ code: 'colour_data', value: { h: hsv.h, s: Math.round(hsv.s * 255), v: Math.max(25, Math.round(hsv.v * 255)) } });
+    } else throw new Error("This lamp can't show colours");
+    if (codes.includes('work_mode')) commands.unshift({ code: 'work_mode', value: 'colour' });
+  }
+  if (body.kelvin) {
+    const frac = Math.min(1, Math.max(0, (Number(body.kelvin) - 2700) / (6500 - 2700)));
+    if (codes.includes('temp_value_v2')) commands.push({ code: 'temp_value_v2', value: Math.round(frac * 1000) });
+    else if (codes.includes('temp_value')) commands.push({ code: 'temp_value', value: Math.round(frac * 255) });
+    if (codes.includes('work_mode')) commands.unshift({ code: 'work_mode', value: 'white' });
+    if (!commands.length) throw new Error("This lamp has no white setting");
+  }
+  if ((body.color || body.kelvin) && sw) commands.unshift({ code: sw, value: true });
+  if (!commands.length) throw new Error('Nothing to change');
+
+  await tuya(env, 'POST', path + '/commands', { commands });
+  return { id, ok: true };
 }
 
 /* ── Worker entry ── */
@@ -151,7 +191,7 @@ export default {
       const m = url.pathname.match(/^\/devices\/([^/]+)$/);
       if (request.method === 'POST' && m) {
         const body = await request.json().catch(() => ({}));
-        return json(await setPower(env, decodeURIComponent(m[1]), body.on));
+        return json(await setDevice(env, decodeURIComponent(m[1]), body));
       }
       return json({ error: 'Not found' }, 404);
     } catch (err) {
