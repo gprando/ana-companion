@@ -469,7 +469,8 @@ async function loadGmailBriefing(force) {
     el.innerHTML = `<p class="gm-summary">${esc(data.summary)}</p>
       <ul class="gm-list">${items || '<li class="task-meta">Nothing urgent. 🌿</li>'}</ul>`;
     const t = data.generatedAt ? new Date(data.generatedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
-    meta.textContent = `${data.count ?? 0} unread${t ? ' · ' + t : ''}`;
+    const tag = data.source === 'fallback' ? ' · no AI' : (data.stale ? ' · earlier' : '');
+    meta.textContent = `${data.count ?? 0} unread${t ? ' · ' + t : ''}${tag}`;
   } catch (err) {
     console.warn(err);
     el.innerHTML = `<div class="task-meta">Couldn't load the briefing${String(err.message) === 'unauthorized' ? ': the token doesn\'t match your script' : ''}. Check the URL and token in setup.</div>`;

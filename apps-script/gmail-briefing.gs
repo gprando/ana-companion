@@ -7,11 +7,13 @@
  * Script Properties (Project Settings › Script Properties), never in git:
  *   GEMINI_API_KEY   your Gemini API key (https://aistudio.google.com/apikey)
  *   DASHBOARD_TOKEN  any long random string; the dashboard sends it as ?token=
- *   GEMINI_MODEL     optional, default "gemini-3.8-flash"
+ *   GEMINI_MODEL     optional, default "gemini-3.8-flash" (lighter models are tried if it is busy)
  *   GMAIL_QUERY      optional, default "in:inbox is:unread newer_than:1d"
  */
 
 const DEFAULT_MODEL = 'gemini-3.8-flash';
+const FALLBACK_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+const RETRY_CODES = [429, 500, 502, 503, 504];
 const DEFAULT_QUERY = 'in:inbox is:unread newer_than:1d';
 const MAX_THREADS = 25;
 const CACHE_SECONDS = 15 * 60;
@@ -33,8 +35,15 @@ function doGet(e) {
   } catch (err) {
     out = { error: String(err && err.message || err) };
   }
+  if (out.source === 'fallback') {
+    const last = JSON.parse(props.getProperty('LAST_GOOD_BRIEFING') || 'null');
+    if (last && Date.now() - new Date(last.generatedAt).getTime() < 3 * 3600 * 1000) {
+      last.stale = true;                // Gemini busy: reuse the last AI briefing (under 3 h old)
+      out = last;
+    }
+  }
   const text = JSON.stringify(out);
-  if (!out.error) cache.put('briefing', text, CACHE_SECONDS);
+  if (!out.error) cache.put('briefing', text, out.source === 'gemini' ? CACHE_SECONDS : 180);
   return ContentService.createTextOutput(text).setMimeType(ContentService.MimeType.JSON);
 }
 
@@ -63,32 +72,79 @@ function buildBriefing_(props) {
     'Include at most 6 items, only emails that need an action, most important first. Skip newsletters and notifications.\n\n' +
     'EMAILS:\n' + JSON.stringify(emails);
 
-  const model = props.getProperty('GEMINI_MODEL') || DEFAULT_MODEL;
-  const res = UrlFetchApp.fetch(
-    'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
-    {
-      method: 'post',
-      contentType: 'application/json',
-      headers: { 'x-goog-api-key': props.getProperty('GEMINI_API_KEY') },
-      payload: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.3 },
-      }),
-      muteHttpExceptions: true,
+  const payload = JSON.stringify({
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    generationConfig: { responseMimeType: 'application/json', temperature: 0.3 },
+  });
+  const models = [props.getProperty('GEMINI_MODEL') || DEFAULT_MODEL]
+    .concat(FALLBACK_MODELS.filter(function (m) { return m !== props.getProperty('GEMINI_MODEL'); }));
+
+  let lastError = '', busy = true;
+  for (let i = 0; i < models.length; i++) {
+    const r = callGemini_(models[i], payload, props.getProperty('GEMINI_API_KEY'));
+    if (r.ok) {
+      const result = {
+        summary: String(r.data.summary || ''),
+        items: (r.data.items || []).slice(0, 6),
+        count: threads.length,
+        model: models[i],
+        source: 'gemini',
+        generatedAt: new Date().toISOString(),
+      };
+      PropertiesService.getScriptProperties().setProperty('LAST_GOOD_BRIEFING', JSON.stringify(result));
+      return result;
     }
-  );
-  if (res.getResponseCode() !== 200) {
-    throw new Error('Gemini ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
+    lastError = r.error;
+    if (!r.retryable) { busy = false; break; }            // bad key, bad request: other models won't help
   }
-  const body = JSON.parse(res.getContentText());
-  const text = body.candidates[0].content.parts.map(function (p) { return p.text || ''; }).join('');
-  const parsed = JSON.parse(text);
+
+  // Gemini unavailable: never break the card. Plain list of the newest unread emails.
+  console.warn('Gemini failed, using plain list: ' + lastError);
   return {
-    summary: String(parsed.summary || ''),
-    items: (parsed.items || []).slice(0, 6),
+    summary: busy ? 'AI summary is busy right now, so here are your newest unread emails.'
+                  : 'AI summary failed (check GEMINI_API_KEY / GEMINI_MODEL). Newest unread emails:',
+    items: emails.slice(0, 6).map(function (m) {
+      return { priority: 'low', sender: senderName_(m.from), subject: m.subject, action: m.subject };
+    }),
     count: threads.length,
+    source: 'fallback',
+    note: lastError.slice(0, 120),
     generatedAt: new Date().toISOString(),
   };
+}
+
+/** One model, up to 3 tries with backoff on busy/rate-limit errors. */
+function callGemini_(model, payload, key) {
+  const waits = [0, 2000, 5000];
+  let last = { ok: false, retryable: true, error: '' };
+  for (let a = 0; a < waits.length; a++) {
+    if (waits[a]) Utilities.sleep(waits[a]);
+    const res = UrlFetchApp.fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
+      { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key },
+        payload: payload, muteHttpExceptions: true }
+    );
+    const code = res.getResponseCode();
+    if (code === 200) {
+      try {
+        const body = JSON.parse(res.getContentText());
+        const text = body.candidates[0].content.parts.map(function (p) { return p.text || ''; }).join('');
+        return { ok: true, data: JSON.parse(text) };
+      } catch (err) {
+        last = { ok: false, retryable: true, error: model + ': unreadable answer' };
+        continue;
+      }
+    }
+    last = { ok: false, retryable: RETRY_CODES.indexOf(code) >= 0,
+             error: model + ' ' + code + ': ' + res.getContentText().slice(0, 150) };
+    if (!last.retryable) return last;
+  }
+  return last;
+}
+
+function senderName_(from) {
+  const m = String(from || '').match(/^\s*"?([^"<]+?)"?\s*</);
+  return m ? m[1] : String(from || '');
 }
 
 function json_(o) {
