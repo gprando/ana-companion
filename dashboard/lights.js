@@ -148,6 +148,7 @@
         }).join('')}
       </ul>`;
     body.dataset.anyOn = anyOn ? '1' : '0';
+    renderCatPopup();
   }
 
   function flash(text) {
@@ -177,10 +178,6 @@
     if (btn.dataset.sunrise === 'test') {
       if (sunrise.running) stopSunrise(); else runSunrise(2 * 60 * 1000, 0, true);
       render(); return;
-    }
-    if (btn.dataset.cat === 'reset') {
-      try { await resetCatLamp(); } catch (err) { flash(err.message); }
-      return;
     }
     if (sunrise.running) { stopSunrise(); flash('Sunrise stopped'); }   // any manual control wins
     try {
@@ -330,24 +327,42 @@
     return r > 150 && g < 90 && b < 90;
   }
 
+  // In the Lights card: only the menu to choose the cat-alert lamp.
   function catRow() {
     const d = catLamp();
-    const red = isRed(d);
-    if (d && red && !d.redSince) d.redSince = new Date();
-    if (d && !red) d.redSince = null;
-    const since = red && d.redSince
-      ? ' · ' + d.redSince.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' }) : '';
     return `
-      <div class="cat-note ${red ? 'back' : ''}">${d ? (red ? '🐱 Cat is back' + since : '🐾 Cat out') : '🐾 Pick the cat-alert lamp'}</div>
       <div class="cat-row">
-        <button class="light-btn cat-btn ${red ? 'alert' : ''}" data-cat="reset" ${d ? '' : 'disabled'}>
-          🐱 ${red ? 'Cat seen! Reset lamp' : 'Cat seen, reset lamp'}
-        </button>
-        <select class="cat-lamp" title="Lamp the cat alert turns red">
+        <span>🐱 Cat alert lamp</span>
+        <select class="cat-lamp" title="Lamp the camera turns red when it sees the cat">
           ${d ? '' : '<option value="">Pick lamp…</option>'}
           ${devices.map(x => `<option value="${esc(x.device)}" ${d && x.device === d.device ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}
         </select>
       </div>`;
+  }
+
+  // Separate pop-up card, shown only while the cat-alert lamp is red.
+  function renderCatPopup() {
+    const d = catLamp();
+    const red = isRed(d);
+    if (d && red && !d.redSince) d.redSince = new Date();
+    if (d && !red) d.redSince = null;
+    let pop = document.getElementById('cat-popup');
+    if (!red) { if (pop) pop.remove(); return; }
+    if (!pop) {
+      pop = document.createElement('div');
+      pop.id = 'cat-popup';
+      pop.className = 'card cat-popup';
+      document.body.appendChild(pop);
+      pop.addEventListener('click', async e => {
+        if (!e.target.closest('[data-cat="reset"]')) return;
+        try { await resetCatLamp(); } catch (err) { flash(err.message); }
+      });
+    }
+    const time = d.redSince.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
+    pop.innerHTML = `
+      <div class="cat-popup-title">🐱 Cat is back</div>
+      <div class="cat-popup-sub">The camera saw the cat at ${time}.<br>${esc(d.name)} is red.</div>
+      <button class="light-btn cat-btn" data-cat="reset">Reset lamp to warm white</button>`;
   }
 
   async function resetCatLamp() {
