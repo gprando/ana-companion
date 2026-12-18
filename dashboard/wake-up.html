@@ -46,7 +46,6 @@
     .wk-empty, .wk-more { font-size:.7rem; color: var(--text3); }
     .col-climate{ grid-area: climate; }
     .col-side   { grid-area: side; }
-    .climate-row { flex-wrap: wrap; gap: 1rem; }
     .event { display:flex; gap:.7rem; align-items:flex-start; padding:.6rem .2rem; border-bottom:1px solid rgba(255,255,255,.05); }
     .col > .card { min-height: 0; }
     .grow { flex: 1; overflow: hidden; }
@@ -123,8 +122,8 @@
     }
     .light-btn.small { padding: 0.15rem 0.5rem; }
     .light-btn.active { background: rgba(245,158,107,0.25); border-color: var(--warm); }
-    .sunrise-bar { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.7rem; font-size: 0.85rem; color: var(--text2); }
-    .sunrise-bar span { flex: 1; white-space: nowrap; }
+    .sunrise-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.7rem; font-size: 0.85rem; color: var(--text2); }
+    .sunrise-bar span { flex: 1 0 100%; white-space: nowrap; }
     .sunrise-time {
       background: var(--bg2); color: var(--text); border: 1px solid var(--card-border);
       border-radius: 8px; font-size: 0.8rem; padding: 0.15rem 0.3rem; color-scheme: dark;
@@ -267,27 +266,6 @@
       <div id="weather-hours" style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;"></div>
     </div>
 
-    <div class="card climate-card">
-      <div class="card-title">Home climate</div>
-      <div class="climate-row">
-        <div class="climate-item">
-          <span class="climate-icon">🌡️</span>
-          <div>
-            <div class="climate-value" id="temperature">—°C</div>
-            <div class="climate-label">Temperature</div>
-          </div>
-        </div>
-        <div class="climate-item">
-          <span class="climate-icon">💧</span>
-          <div>
-            <div class="climate-value" id="humidity">— %</div>
-            <div class="climate-label">Humidity</div>
-          </div>
-        </div>
-        <div class="climate-status" id="climate-status">—</div>
-      </div>
-    </div>
-
     <div class="card grow lights-card">
       <div class="card-title">Lights <span class="lights-status" id="lights-status"></span></div>
       <div id="lights-card-body"><div class="lights-msg">Connecting to Govee…</div></div>
@@ -340,7 +318,6 @@
 <script src="config.default.js"></script>
 <script src="config.js" onerror=""></script>
 <script src="lights.js"></script>
-<script src="climate.js"></script>
 <script>
 /* ══════════════════════════════════════════════
    TV / GITHUB PAGES: load tokens from localStorage
@@ -349,7 +326,7 @@
 ══════════════════════════════════════════════ */
 (function loadFromLocalStorage() {
   if (typeof ANA_CONFIG === 'undefined') {
-    window.ANA_CONFIG = { google: {}, spotify: {}, ticktick: {}, sensorUrl: '', personal: {} };
+    window.ANA_CONFIG = { google: {}, spotify: {}, ticktick: {}, personal: {} };
   }
   const ls = window.localStorage;
   // Google
@@ -423,32 +400,6 @@ function showDailyQuote() {
 }
 showDailyQuote();
 
-/* ══════════════════════════════════════════════
-   CLIMATE  (SmartThings sensor or sensorUrl — see climate.js)
-══════════════════════════════════════════════ */
-async function loadClimate() {
-  const status = document.getElementById('climate-status');
-  try {
-    const d = await window.anaReadClimate();
-    document.getElementById('temperature').textContent = `${d.temperature}°C`;
-    document.getElementById('humidity').textContent   = d.humidity != null ? `${d.humidity} %` : '— %';
-    const ok = d.temperature >= 18 && d.temperature <= 24 &&
-               (d.humidity == null || (d.humidity >= 40 && d.humidity <= 60));
-    status.textContent = ok ? '✓ Comfortable' : '⚠ Adjust';
-    status.style.color = ok ? 'var(--green)' : 'var(--warm)';
-  } catch (err) {
-    showClimateFallback(err.message);
-  }
-}
-
-function showClimateFallback(msg) {
-  document.getElementById('temperature').textContent = '—°C';
-  document.getElementById('humidity').textContent    = '— %';
-  document.getElementById('climate-status').textContent = '• ' + (msg || 'Sensor offline');
-  document.getElementById('climate-status').style.color = 'var(--text3)';
-}
-loadClimate();
-setInterval(loadClimate, 2 * 60000);
 
 /* ══════════════════════════════════════════════
    EMAIL BRIEFING — Gmail summarised by Gemini via your Apps Script web app

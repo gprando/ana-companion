@@ -5,7 +5,6 @@ window.ANA_CONFIG = window.ANA_CONFIG || {
   ticktick: { accessToken: '' },
   google:   { clientId: '', clientSecret: '', refreshToken: '', accessToken: '' },
   spotify:  { accessToken: '', refreshToken: '', clientId: '', clientSecret: '' },
-  sensorUrl: '',
   personal: {
     name:      'Gabi',
     wakeTime:  '05:30',

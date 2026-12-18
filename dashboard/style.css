@@ -239,49 +239,6 @@ body {
   letter-spacing: 0.5px;
 }
 
-/* ── Climate card ─────────────────────────────────────── */
-.climate-card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.climate-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.climate-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.climate-icon {
-  font-size: 1.3rem;
-}
-
-.climate-value {
-  font-size: 1.5rem;
-  font-weight: 600;
-}
-
-.climate-label {
-  font-size: 0.65rem;
-  color: var(--text3);
-  text-transform: uppercase;
-  letter-spacing: 1px;
-}
-
-.climate-status {
-  font-size: 0.75rem;
-  color: var(--green);
-  background: rgba(52, 211, 153, 0.1);
-  padding: 4px 10px;
-  border-radius: 100px;
-}
-
 /* ── Music bar ─────────────────────────────────────── */
 .music-bar {
   display: flex;
