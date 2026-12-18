@@ -24,8 +24,8 @@ After changing the code, use **Deploy › Manage deployments › Edit › New ve
 # Health summary from Samsung Health (Apps Script)
 
 Samsung Health has no web API, so the data takes this route:
-**Galaxy Watch → Samsung Health → Health Connect (on the phone) → HC Webhook app → this script → dashboard.**
-Everything is free. Only a small summary is stored in your own Google account (sleep, daily steps, resting and lowest heart rate, last 10 days).
+**Galaxy Watch → Samsung Health → Health Connect (on the phone) → Health Connect Webhook app → this script → dashboard.**
+Only a small summary is stored in your own Google account (sleep, daily steps, resting and lowest heart rate, last 10 days).
 
 ## 1. The script (about 5 minutes)
 1. <https://script.google.com> → **New project**, name it `ANA Health`. Paste [`health-sync.gs`](health-sync.gs) and save.
@@ -36,7 +36,9 @@ Everything is free. Only a small summary is stored in your own Google account (s
 
 ## 2. The phone (about 5 minutes)
 1. Samsung Health › **Settings › Health Connect**: allow Samsung Health to write steps, sleep and heart rate.
-2. Install **HC Webhook** from Google Play (`com.hcwebhook.app`, free and open source: <https://github.com/mcnaveen/health-connect-webhook>).
+2. Install **Health Connect Webhook** by Naveen MC (package `com.hcwebhook.app`). Either:
+   - Google Play (paid, one-time): <https://play.google.com/store/apps/details?id=com.hcwebhook.app>, or
+   - free: install **Obtainium** (<https://github.com/ImranR98/Obtainium>), tap **Add app**, paste `https://github.com/mcnaveen/health-connect-webhook` and install the APK from the project's GitHub releases.
 3. In HC Webhook: **Grant permissions** for Steps, Sleep, Heart rate, Resting heart rate.
 4. Add a webhook URL: your `/exec` URL followed by `?token=` and your token, for example
    `https://script.google.com/macros/s/AKfy.../exec?token=YOUR_TOKEN`
