@@ -454,6 +454,10 @@ async function loadGmailBriefing(force) {
     el.innerHTML = '<div class="task-meta">Add your Apps Script URL in <a href="setup.html" style="color:var(--accent2)">setup</a> to see your email briefing.</div>';
     return;
   }
+  if (/\/macros\/library\//.test(url) || /\/dev(\?|$)/.test(url) || !/\/exec(\?|$)/.test(url)) {
+    el.innerHTML = '<div class="task-meta">The saved link is not a Web app link. It must end in <b>/exec</b> (not /dev or /library). In Apps Script: Deploy › New deployment › Web app › access Anyone, then paste the Web app URL in setup.</div>';
+    return;
+  }
   try {
     const u = new URL(url);
     u.searchParams.set('token', token);
