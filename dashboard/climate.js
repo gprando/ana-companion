@@ -1,9 +1,11 @@
 /* ══════════════════════════════════════════════
    CLIMATE — room temperature + humidity
    Sources, first one configured wins:
-     1. SmartThings (Samsung TV hub): ana_st_token, optional ana_st_device
+     1. Sensor relay URL (ana_sensor_url, e.g. the Aqara relay in
+        dashboard/aqara-relay/) or ANA_CONFIG.sensorUrl,
+        returning {temperature, humidity, label}
+     2. SmartThings (Samsung TV hub): ana_st_token, optional ana_st_device
         API: https://developer.smartthings.com/docs/api/public
-     2. ANA_CONFIG.sensorUrl returning {temperature, humidity}
    window.anaReadClimate() resolves to {temperature, humidity, label}
    or throws an Error whose message is shown on the card.
 ══════════════════════════════════════════════ */
@@ -55,13 +57,19 @@
     };
   }
 
+  async function fromUrl(url) {
+    let res;
+    try { res = await fetch(url); } catch { throw new Error('Sensor relay unreachable'); }
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok || d.error) throw new Error(d.error || ('Sensor relay error ' + res.status));
+    return { temperature: d.temperature, humidity: d.humidity, label: d.label || '' };
+  }
+
   window.anaReadClimate = async function () {
+    const url = (ls.getItem('ana_sensor_url') || '').trim() ||
+                (typeof ANA_CONFIG !== 'undefined' && ANA_CONFIG.sensorUrl);
+    if (url) return fromUrl(url);
     if ((ls.getItem('ana_st_token') || '').trim()) return fromSmartThings();
-    const url = typeof ANA_CONFIG !== 'undefined' && ANA_CONFIG.sensorUrl;
-    if (url) {
-      const d = await (await fetch(url)).json();
-      return { temperature: d.temperature, humidity: d.humidity, label: '' };
-    }
     throw new Error('Sensor offline');
   };
 })();

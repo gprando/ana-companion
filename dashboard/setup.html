@@ -251,7 +251,12 @@
   </div>
 
   <div class="card">
-    <h2>🌡️ Room sensor (SmartThings)</h2>
+    <h2>🌡️ Room sensor</h2>
+    <div class="field">
+      <label>Aqara relay URL <small style="color:var(--muted)">(from your Aqara relay setup page, ends in /climate — recommended)</small></label>
+      <input type="text" id="sensorUrl" placeholder="https://aqara-relay.yourname.workers.dev/climate">
+    </div>
+    <p style="color:var(--muted);font-size:0.8rem;margin:4px 0 12px">Or SmartThings instead (token lasts only 24 h):</p>
     <div class="field">
       <label>SmartThings token <small style="color:var(--muted)">(account.smartthings.com/tokens → Generate new token → tick "List all devices" and "See all devices"; lasts 24 h)</small></label>
       <input type="password" id="stToken" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
@@ -310,6 +315,7 @@ const KEYS = {
   tapoPass:           'ana_tapo_pass',
   goveeKey:           'ana_govee_key',
   goveeProxy:         'ana_govee_proxy',
+  sensorUrl:          'ana_sensor_url',
   stToken:            'ana_st_token',
   stDevice:           'ana_st_device',
 };
@@ -352,6 +358,8 @@ function loadCurrent() {
   if (localStorage.getItem('ana_govee_key'))
     document.getElementById('goveeKey').placeholder = '(saved — paste to update)';
   const goveeProxy = localStorage.getItem('ana_govee_proxy');
+  const sensorUrl = localStorage.getItem('ana_sensor_url');
+  if (sensorUrl) document.getElementById('sensorUrl').placeholder = '✓ saved: ' + sensorUrl;
   const stDev = localStorage.getItem('ana_st_device');
   if (stDev) document.getElementById('stDevice').placeholder = '✓ using: ' + (localStorage.getItem('ana_st_device_label') || stDev);
   if (goveeProxy) document.getElementById('goveeProxy').placeholder = '✓ saved: ' + goveeProxy;
@@ -375,6 +383,7 @@ function saveTokens() {
     tapoPass:           document.getElementById('tapoPass').value.trim(),
     goveeKey:           document.getElementById('goveeKey').value.trim(),
     goveeProxy:         document.getElementById('goveeProxy').value.trim(),
+    sensorUrl:          document.getElementById('sensorUrl').value.trim(),
     stToken:            document.getElementById('stToken').value.trim(),
     stDevice:           document.getElementById('stDevice').value.trim(),
   };
