@@ -70,6 +70,8 @@
         if (c.instance === 'powerSwitch') d.on = v === 1;
         if (c.instance === 'brightness')  d.brightness = v;
         if (c.instance === 'online')      d.online = v !== false;
+        if (c.instance === 'colorRgb')    d.rgb = typeof v === 'number' ? v : null;
+        if (c.instance === 'colorTemperatureK') d.kelvin = v;
       }
     } catch { /* keep last known state */ }
   }
@@ -118,6 +120,7 @@
         <button class="light-btn small ${sr.on ? 'active' : ''}" data-sunrise="toggle">${sr.on ? 'On' : 'Off'}</button>
         <button class="light-btn small" data-sunrise="test" title="2-minute preview">${sunrise.running && sunrise.test ? 'Stop' : 'Test'}</button>
       </div>
+      ${catRow()}
       <div class="lights-all">
         <button class="light-btn" data-all="1">All on</button>
         <button class="light-btn" data-all="0">All off</button>
@@ -175,6 +178,10 @@
       if (sunrise.running) stopSunrise(); else runSunrise(2 * 60 * 1000, 0, true);
       render(); return;
     }
+    if (btn.dataset.cat === 'reset') {
+      try { await resetCatLamp(); } catch (err) { flash(err.message); }
+      return;
+    }
     if (sunrise.running) { stopSunrise(); flash('Sunrise stopped'); }   // any manual control wins
     try {
       if (btn.dataset.all) {
@@ -199,6 +206,10 @@
   }
 
   async function onChange(e) {
+    if (e.target.classList.contains('cat-lamp')) {
+      if (e.target.value) { ls.setItem('ana_cat_lamp', e.target.value); render(); }
+      return;
+    }
     if (e.target.classList.contains('sunrise-time')) {
       if (e.target.value) { ls.setItem('ana_sunrise_time', e.target.value); flash('Sunrise at ' + e.target.value); }
       return;
@@ -301,6 +312,64 @@
     }
   }
 
+  /* ── Cat alert ───────────────────────────────────
+     An IFTTT applet turns one lamp red when the camera sees
+     the cat. This button puts that lamp back to warm white,
+     and lights up red while the lamp is red. */
+  const WARM_K = 2700;
+
+  function catLamp() {
+    const saved = ls.getItem('ana_cat_lamp');
+    return devices.find(d => d.device === saved) ||
+           devices.find(d => /small/i.test(d.name)) || null;
+  }
+
+  function isRed(d) {
+    if (!d || !d.on || d.rgb == null) return false;
+    const r = (d.rgb >> 16) & 255, g = (d.rgb >> 8) & 255, b = d.rgb & 255;
+    return r > 150 && g < 90 && b < 90;
+  }
+
+  function catRow() {
+    const d = catLamp();
+    const red = isRed(d);
+    if (d && red && !d.redSince) d.redSince = new Date();
+    if (d && !red) d.redSince = null;
+    const since = red && d.redSince
+      ? ' · ' + d.redSince.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' }) : '';
+    return `
+      <div class="cat-note ${red ? 'back' : ''}">${d ? (red ? '🐱 Cat is back' + since : '🐾 Cat out') : '🐾 Pick the cat-alert lamp'}</div>
+      <div class="cat-row">
+        <button class="light-btn cat-btn ${red ? 'alert' : ''}" data-cat="reset" ${d ? '' : 'disabled'}>
+          🐱 ${red ? 'Cat seen! Reset lamp' : 'Cat seen, reset lamp'}
+        </button>
+        <select class="cat-lamp" title="Lamp the cat alert turns red">
+          ${d ? '' : '<option value="">Pick lamp…</option>'}
+          ${devices.map(x => `<option value="${esc(x.device)}" ${d && x.device === d.device ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}
+        </select>
+      </div>`;
+  }
+
+  async function resetCatLamp() {
+    const d = catLamp(); if (!d) return;
+    const k = kelvinRange(d);
+    if (k) {
+      await control(d, 'devices.capabilities.color_setting', 'colorTemperatureK',
+        Math.min(k.max, Math.max(k.min, WARM_K)));
+      d.kelvin = WARM_K;
+    } else {
+      await control(d, 'devices.capabilities.color_setting', 'colorRgb', 0xFFB46B);
+    }
+    d.rgb = null; d.on = true;
+    flash('🐱 ' + d.name + ' back to warm white');
+    render();
+  }
+
+  async function refreshCatLamp() {
+    const d = catLamp();
+    if (d) { await loadState(d); render(); }
+  }
+
   /* ── Start ───────────────────────────────────── */
   async function refreshStates() {
     await Promise.all(devices.map(loadState));
@@ -323,6 +392,7 @@
       render();
       await refreshStates();
       setInterval(refreshStates, STATE_EVERY);
+      setInterval(refreshCatLamp, 60 * 1000);   // notice the red alert within a minute
       checkSunrise();
       setInterval(checkSunrise, 30 * 1000);
     } catch (err) {
