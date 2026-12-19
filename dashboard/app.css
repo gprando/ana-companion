@@ -63,6 +63,8 @@ html.eink .ana-appbar, html.is-app .ana-appbar { display: flex; }
   .light-btn { padding: .55rem .8rem; font-size: .9rem; }
   .light-btn.small { padding: .4rem .7rem; }
   .light-ctrls { padding-left: 0; flex-wrap: wrap; }
+  .light-colours { padding-left: 0; gap: .5rem; }
+  .light-swatch .sw-dot, .light-picker { width: 2rem; height: 2rem; }
   .gm-add { width: 2rem; height: 2rem; }
   .sp-btn { width: 3rem; height: 3rem; }
   .sp-play { width: 3.8rem; height: 3.8rem; }
@@ -152,3 +154,10 @@ html.eink body { font-weight: 500; }
 html.eink .wk-time, html.eink .habit-progress, html.eink .task-meta, html.eink .gm-subject,
 html.eink .gm-top, html.eink .hs-sub, html.eink .hs-legend, html.eink .wk-empty, html.eink .wk-more { color: #222 !important; }
 html.eink a { color: #000 !important; text-decoration: underline; }
+/* Lamp colours: grey dots mean nothing on e-ink, so show the colour names */
+html.eink .eink-label { display: inline; }
+html.eink .light-colours { padding-left: 0; gap: .4rem; }
+html.eink .light-swatch { padding: .35rem .7rem; border-radius: 8px; font-size: .9rem; }
+html.eink .light-swatch .sw-dot, html.eink .light-swatch.custom { display: none !important; }
+html.eink .light-swatch .sw-name { display: inline; padding: 0; color: #000; }
+html.eink .light-colour-btn { border-color: #000 !important; }
