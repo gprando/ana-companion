@@ -4,6 +4,8 @@
 
    GET  /devices             → [{"id","name","category","online","on","kind"}]
    POST /devices/{id}  {"on": true|false}
+                       {"colour": "#rrggbb"}          lamps with colour
+                       {"white": "warm" | "cool"}     lamps with white temperature
 
    Every request needs header  X-Ana-Token: <DASH_TOKEN>  and must come from ALLOWED_ORIGIN.
 
@@ -85,6 +87,17 @@ function switchCode(status) {
          codes.find(c => /^switch/.test(c)) || null;
 }
 
+// Which colour / white data points a lamp has (new "_v2" codes or older ones).
+function colourCodes(status) {
+  const codes = (status || []).map(s => s.code);
+  const pick = list => list.find(c => codes.includes(c)) || null;
+  return {
+    mode:   pick(['work_mode']),
+    colour: pick(['colour_data_v2', 'colour_data']),
+    temp:   pick(['temp_value_v2', 'temp_value']),
+  };
+}
+
 async function listDevices(env) {
   // Tuya allows at most 20 per page; follow last_id for more.
   const devices = [];
@@ -107,7 +120,9 @@ async function listDevices(env) {
     const st = statuses.find(s => s.id === d.id);
     const code = switchCode(st && st.status);
     const sw = code && st.status.find(s => s.code === code);
+    const cc = colourCodes(st && st.status);
     return {
+      colour: !!cc.colour, white: !!cc.temp,
       id: d.id, name: d.customName || d.name, category: d.category,
       kind: KIND[d.category] || 'device',
       online: d.isOnline !== false,
@@ -122,6 +137,44 @@ async function setPower(env, id, on) {
   if (!code) throw new Error('This device has no on/off switch');
   await tuya(env, 'POST', `/v1.0/iot-03/devices/${encodeURIComponent(id)}/commands`, { commands: [{ code, value: !!on }] });
   return { id, on: !!on };
+}
+
+function hexToHsv(hex) {
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  if (!Number.isFinite(n)) throw new Error('Colour must look like #ff8800');
+  const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let h = 0;
+  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: Math.round((h * 60 + 360) % 360), s: max ? d / max : 0, v: max };
+}
+
+async function setColour(env, id, body) {
+  const path = `/v1.0/iot-03/devices/${encodeURIComponent(id)}`;
+  const st = await tuya(env, 'GET', path + '/status');
+  const cc = colourCodes(st);
+  const sw = switchCode(st);
+  const commands = sw ? [{ code: sw, value: true }] : [];
+  if (body.colour) {
+    if (!cc.colour) throw new Error('This lamp has no colour setting');
+    const v2 = cc.colour === 'colour_data_v2';
+    const max = v2 ? 1000 : 255;
+    // Keep the lamp's current brightness when it has one.
+    let cur = st.find(s => s.code === cc.colour);
+    try { cur = typeof cur.value === 'string' ? JSON.parse(cur.value) : cur.value; } catch { cur = null; }
+    const hsv = hexToHsv(body.colour);
+    const v = cur && cur.v > max * 0.1 ? cur.v : max;
+    if (cc.mode) commands.push({ code: cc.mode, value: 'colour' });
+    commands.push({ code: cc.colour, value: { h: hsv.h, s: Math.round(hsv.s * max), v: Math.round(v * Math.max(hsv.v, 0.1)) } });
+  } else {
+    if (!cc.temp) throw new Error('This lamp has no white temperature setting');
+    const v2 = cc.temp === 'temp_value_v2';
+    const cool = body.white === 'cool';
+    if (cc.mode) commands.push({ code: cc.mode, value: 'white' });
+    commands.push({ code: cc.temp, value: v2 ? (cool ? 870 : 0) : (cool ? 225 : 25) });
+  }
+  await tuya(env, 'POST', path + '/commands', { commands });
+  return { id, on: true };
 }
 
 /* ── Worker entry ── */
@@ -151,7 +204,9 @@ export default {
       const m = url.pathname.match(/^\/devices\/([^/]+)$/);
       if (request.method === 'POST' && m) {
         const body = await request.json().catch(() => ({}));
-        return json(await setPower(env, decodeURIComponent(m[1]), body.on));
+        const id = decodeURIComponent(m[1]);
+        if (body.colour || body.white) return json(await setColour(env, id, body));
+        return json(await setPower(env, id, body.on));
       }
       return json({ error: 'Not found' }, 404);
     } catch (err) {

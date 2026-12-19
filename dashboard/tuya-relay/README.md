@@ -45,3 +45,12 @@ and the same `DASH_TOKEN` → Save → open `wake-up.html` (Ctrl+F5).
 
 The **Deltaco** card (under Lights) lists the devices with an on/off button and
 refreshes every 5 minutes. It stays hidden until these two fields are saved.
+
+## Updating the relay (for example to get lamp colours)
+When `worker.js` changes, the dashboard needs the new version on Cloudflare:
+1. <https://dash.cloudflare.com> → **Workers & Pages** → `ana-tuya` → **Edit code**.
+2. Select all the old code, delete it, paste the new `worker.js` from this folder → **Deploy**.
+3. Reload the dashboard (Ctrl+F5). Your settings and secrets stay as they are.
+
+Lamps that report a colour or white-temperature setting get a 🎨 button in the Deltaco card
+(colours, Warm/Cool white, and "More…" for any colour). Sockets and plain lamps don't.
