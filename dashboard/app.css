@@ -1,0 +1,154 @@
+/* ANA Companion — phone, tablet and Boox (e-ink) layouts
+   Loaded after each page's own styles. The 1920×1080 TV layout is untouched:
+   the small-screen rules only apply to narrow or portrait screens, and the
+   e-ink rules only when the e-ink view is chosen on that device. */
+
+/* ── App toolbar (install / refresh / e-ink switch) ─────────────── */
+.ana-appbar { display: none; gap: .4rem; justify-content: flex-end; margin-top: .5rem; }
+.ana-appbar button {
+  font: inherit; font-size: .8rem; padding: .45rem .75rem; min-height: 2.4rem;
+  border-radius: 999px; border: 1px solid var(--card-border, #2a2a4a);
+  background: var(--bg3, #1a1a26); color: var(--text, #e8e6f0); cursor: pointer;
+}
+.ana-appbar button[hidden] { display: none; }
+.ana-appbar.floating { position: fixed; right: .8rem; bottom: .8rem; z-index: 40; }
+html.eink .ana-appbar, html.is-app .ana-appbar { display: flex; }
+
+/* ══ Phone and portrait tablet: one scrolling page ════════════════ */
+@media (max-width: 760px), (max-height: 520px), (max-width: 1100px) and (orientation: portrait) {
+  html { font-size: 16px !important; }
+  body { overflow-y: auto !important; overflow-x: hidden; min-height: 100dvh; }
+  .ana-appbar { display: flex; }
+  .ana-sig { display: none; }
+
+  .dashboard {
+    display: flex !important; flex-direction: column;
+    height: auto !important; min-height: 100dvh;
+    padding: max(1rem, env(safe-area-inset-top)) .9rem max(2rem, env(safe-area-inset-bottom)) !important;
+    gap: .9rem !important;
+  }
+  .col { display: contents !important; }
+  .dashboard .card { flex: none !important; overflow: visible !important; padding: 1rem 1rem 1.1rem; border-radius: 16px; }
+  .grow { flex: none !important; overflow: visible !important; }
+
+  /* Order of cards on the phone: what you need first in the morning on top */
+  .header                 { order: 0; }
+  .col-today > .card      { order: 1; }
+  .col-week > .card       { order: 2; }
+  .col-habits > .card     { order: 3; }
+  #weather-card           { order: 4; }
+  #sp-card                { order: 5; }
+  #gmail-card             { order: 6; }
+  .lights-card            { order: 7; }
+  .deltaco-card           { order: 8; }
+  #health-card            { order: 9; }
+
+  /* Header */
+  .header { flex-wrap: wrap; align-items: flex-start; gap: .4rem 1rem; }
+  .header-left { flex: 1 1 14rem; min-width: 0; }
+  .greeting { font-size: 1.55rem; line-height: 1.2; }
+  .mode-pill { margin-left: .4rem; vertical-align: middle; }
+  .header-quote { max-width: none; font-size: .95rem; }
+  .header-right { flex: 0 0 auto; }
+  .clock { font-size: 2.6rem; }
+
+  /* Bigger touch targets */
+  .card-title { font-size: .72rem; margin-bottom: .8rem; }
+  .task-item, .col-today .task-item { padding: .7rem .8rem !important; }
+  .col-today .task-item .task-text { white-space: normal !important; font-size: 1rem !important; }
+  .habit, .col-habits .habit { padding: .6rem .8rem !important; min-height: 2.9rem; }
+  .habit-name, .col-habits .habit-name { font-size: 1rem !important; }
+  .habit .tick { width: 1.8rem; height: 1.8rem; }
+  .light-toggle { width: 2.6rem; height: 2.6rem; }
+  .light-btn { padding: .55rem .8rem; font-size: .9rem; }
+  .light-btn.small { padding: .4rem .7rem; }
+  .light-ctrls { padding-left: 0; flex-wrap: wrap; }
+  .gm-add { width: 2rem; height: 2rem; }
+  .sp-btn { width: 3rem; height: 3rem; }
+  .sp-play { width: 3.8rem; height: 3.8rem; }
+  .sp-row select { max-width: 50%; font-size: .85rem; padding: .4rem; }
+  .gm-summary, .gm-action { font-size: .95rem; }
+
+  /* Week: one day per row, from today onwards */
+  .week-grid { grid-template-columns: 1fr !important; height: auto !important; gap: .5rem !important; }
+  .wk-day { flex-direction: row !important; align-items: flex-start; gap: .8rem !important; padding: .6rem .8rem !important; }
+  .wk-day.past { display: none !important; }
+  .wk-head { flex-direction: column; align-items: center; min-width: 2.8rem; margin: 0 !important; gap: 0 !important; }
+  .wk-day > :not(.wk-head) { flex: 1; }
+  .wk-day { flex-wrap: wrap; }
+  .wk-day .wk-ev, .wk-day .wk-empty, .wk-day .wk-more { flex: 1 1 calc(100% - 3.8rem); margin-left: 0; }
+  .wk-ev { font-size: .95rem !important; }
+  .wk-time { font-size: .78rem !important; }
+  .wk-title { -webkit-line-clamp: 3 !important; }
+
+  /* Health */
+  .hs-week { height: 4rem; }
+
+  /* Pop-ups fit the screen */
+  .cat-popup { left: .8rem; right: .8rem !important; bottom: .8rem !important; width: auto !important; }
+}
+
+/* Portrait tablet (Boox and similar): two columns */
+@media (min-width: 680px) and (max-width: 1100px) and (orientation: portrait) {
+  .dashboard { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+               grid-template-areas: none !important; grid-template-rows: none !important;
+               grid-auto-flow: row dense; align-items: start; }
+  .header { grid-area: auto !important; }
+  .header, .col-week > .card { grid-column: 1 / -1 !important; }
+  .week-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .wk-day.today { grid-column: 1 / -1; }
+}
+
+/* ══ E-ink (Boox): black on white, no motion, fewer screen updates ══ */
+html.eink {
+  --bg: #fff; --bg2: #fff; --bg3: #fff; --card: #fff; --card-border: #000;
+  --accent: #000; --accent2: #000; --warm: #000; --green: #000; --blue: #000;
+  --text: #000; --text2: #111; --text3: #333; --muted: #333;
+  color-scheme: light;
+}
+html.eink *, html.eink *::before, html.eink *::after {
+  animation: none !important; transition: none !important;
+  box-shadow: none !important; text-shadow: none !important;
+  backdrop-filter: none !important; scroll-behavior: auto !important;
+}
+html.eink body { background: #fff !important; color: #000 !important; -webkit-font-smoothing: auto; filter: grayscale(1); }
+html.eink .card { background: #fff !important; border: 2px solid #000 !important; }
+html.eink .card-title { color: #000 !important; font-weight: 800; }
+html.eink .card-title::before { background: #000; }
+html.eink .task-item, html.eink .habit, html.eink .light, html.eink .gm-item,
+html.eink .wk-day, html.eink .news-item {
+  background: #fff !important; border: 1px solid #000 !important; color: #000 !important;
+}
+html.eink .gm-item.gm-high { border-left: 6px solid #000 !important; }
+html.eink .gm-item.gm-medium { border-left: 4px solid #000 !important; }
+html.eink .wk-day.today { outline: 3px solid #000 !important; background: #fff !important; }
+html.eink .wk-day.past { opacity: 1 !important; color: #555 !important; }
+html.eink .wk-ev { border-left-color: #000 !important; }
+html.eink .habit.done { opacity: 1 !important; color: #555 !important; }
+html.eink .habit.done .tick { background: #000 !important; border-color: #000 !important; color: #fff !important; }
+html.eink .habit .tick, html.eink .task-check { border-color: #000 !important; }
+html.eink .mode-pill { background: #fff !important; color: #000 !important; border: 1px solid #000 !important; }
+html.eink .count-pill, html.eink .priority-badge { background: #fff !important; color: #000 !important; border: 1px solid #000; }
+html.eink .greeting .name { color: #000; text-decoration: underline; }
+html.eink .header-quote, html.eink .date-line, html.eink .clock-sub { color: #222 !important; }
+html.eink .clock { font-weight: 500; }
+html.eink button, html.eink select, html.eink input {
+  background: #fff !important; color: #000 !important; border: 1px solid #000 !important; color-scheme: light;
+}
+html.eink .sp-play, html.eink .light.on .light-toggle, html.eink .light-btn.active, html.eink .gm-add.done {
+  background: #000 !important; color: #fff !important;
+}
+html.eink .hs-bar span, html.eink .hs-week div span { background: #000 !important; }
+html.eink .hs-week div:not(.today) span { background: #888 !important; }
+html.eink .sp-art { filter: grayscale(1) contrast(1.2); }
+/* Things that move every second are hidden so the screen is not redrawn all the time */
+html.eink .music-wave, html.eink .sp-progress, html.eink .sp-times, html.eink .mode-pill .dot { display: none !important; }
+html.eink .loading { opacity: 1 !important; }
+html.eink .cat-popup { background: #fff !important; border: 4px solid #000 !important; }
+html.eink .cat-popup-title, html.eink .cat-popup-sub { color: #000 !important; }
+html.eink .cat-popup .cat-btn { background: #000 !important; color: #fff !important; }
+/* Slightly larger, heavier text reads better on e-ink */
+html.eink body { font-weight: 500; }
+html.eink .wk-time, html.eink .habit-progress, html.eink .task-meta, html.eink .gm-subject,
+html.eink .gm-top, html.eink .hs-sub, html.eink .hs-legend, html.eink .wk-empty, html.eink .wk-more { color: #222 !important; }
+html.eink a { color: #000 !important; text-decoration: underline; }

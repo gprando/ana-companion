@@ -3,6 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#0a0a0f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <script src="app.js"></script>
 <title>ANA Companion — TV Setup v4</title>
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
@@ -153,12 +160,34 @@
   }
   a.launch-btn:hover { background: var(--accent); }
   a.launch-btn.primary { background: var(--accent); }
+  /* Move settings to another device */
+  .xfer-qr { display:flex; justify-content:center; margin:16px 0 8px; }
+  .xfer-qr img, .xfer-qr svg { background:#fff; padding:12px; border-radius:12px; width:min(320px, 80vw); height:auto; image-rendering: pixelated; }
+  .xfer-link { width:100%; min-height:70px; background:#111128; border:1px solid var(--border); border-radius:8px; color:var(--text); font-family:monospace; font-size:.75rem; padding:10px; word-break:break-all; }
+  .btn-row { display:flex; gap:10px; flex-wrap:wrap; }
+  .btn-row .btn { flex:1 1 180px; width:auto; }
+  .steps { color:var(--muted); font-size:.9rem; line-height:1.6; padding-left:20px; }
+  .steps b { color:var(--text); }
+  #importCard { border-color: var(--accent); }
 </style>
+  <link rel="stylesheet" href="app.css">
+  <script src="vendor/qrcode.js"></script>
 </head>
 <body>
 <div class="container">
   <h1>ANA <span>Companion</span></h1>
   <p class="subtitle">One-time TV setup — paste your tokens here, they're saved on this device only. <small style="color:var(--muted)">v4</small></p>
+
+  <div class="card" id="importCard" style="display:none">
+    <h2>📲 Settings from another device</h2>
+    <p class="steps" style="padding:0;margin-bottom:12px">Type the transfer password you chose on the other device. Everything is saved on this device only.</p>
+    <div class="field">
+      <label>Transfer password</label>
+      <input type="password" id="importPass" autocomplete="off">
+    </div>
+    <button class="btn" type="button" onclick="importSettings()">⬇ Save settings on this device</button>
+    <div class="status" id="importStatus"></div>
+  </div>
 
   <div class="current" id="currentStatus">
     <h3>Saved tokens on this device</h3>
@@ -296,12 +325,50 @@
   <button class="btn secondary" onclick="clearTokens()">🗑 Clear all saved tokens</button>
   <div class="status" id="saveStatus"></div>
 
+  <div class="card" style="margin-top:32px;" id="xferCard">
+    <h2>📲 Set up your phone or Boox</h2>
+    <p class="steps" style="padding:0;margin-bottom:12px">Copy the settings saved here to another device, so you don't have to paste every token again. The code is locked with a password you choose now, and it never goes through any server.</p>
+    <div class="field">
+      <label>Choose a transfer password (at least 6 characters, only for this move)</label>
+      <input type="password" id="xferPass" autocomplete="new-password">
+    </div>
+    <button class="btn" type="button" onclick="makeTransfer()">🔒 Make transfer code</button>
+    <div class="status" id="xferStatus"></div>
+    <div id="xferOut" style="display:none">
+      <div class="xfer-qr" id="xferQr"></div>
+      <p class="steps" style="padding:0;text-align:center" id="xferQrHint">Scan this with the phone or Boox camera, open the link, then type the password.</p>
+      <label style="margin-top:12px">Or send yourself this link and open it on the other device</label>
+      <textarea class="xfer-link" id="xferLink" readonly onclick="this.select()"></textarea>
+      <div class="btn-row">
+        <button class="btn secondary" type="button" onclick="copyTransfer()">📋 Copy link</button>
+        <button class="btn secondary" type="button" id="xferShare" onclick="shareTransfer()" style="display:none">↗ Share</button>
+      </div>
+      <p class="steps" style="padding:0;margin-top:10px">Spotify is not copied: on the new device, tap <b>🎵 Connect Spotify</b> above once. (Each device needs its own Spotify login, or they would log each other out.)</p>
+    </div>
+    <div class="field" style="margin-top:20px">
+      <label>Got a link or code from another device? Paste it here</label>
+      <input type="text" id="pasteCode" placeholder="https://…/setup.html#import=ANA1.…">
+      <button class="btn secondary" type="button" onclick="usePasted()">Use this code</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>📱 Install as an app</h2>
+    <ol class="steps">
+      <li><b>Phone (Android):</b> open <b>wake-up.html</b> in Chrome, tap <b>⋮ › Add to Home screen › Install</b>. Or tap <b>⬇ Install</b> at the top of the dashboard when it shows.</li>
+      <li><b>Boox:</b> use Chrome from the Play Store (turn on Google Play in Boox Settings › Apps if needed), open the <a href="wake-up.html?view=eink" style="color:var(--accent)">e-ink view</a>, then <b>⋮ › Add to Home screen</b>. In the Boox E-ink Center, set Chrome's refresh mode to <b>Balanced</b> or <b>Fast</b>.</li>
+      <li>Run this setup page once on each new device (or use the transfer code above).</li>
+    </ol>
+  </div>
+
   <div class="card" style="margin-top:32px;">
     <h2>Launch Dashboard</h2>
     <p style="color:var(--muted);font-size:0.9rem;margin-bottom:12px;">After saving tokens, open one of these:</p>
     <div class="launch-links">
       <a class="launch-btn primary" href="wake-up.html">🌅 Wake Up Mode</a>
       <a class="launch-btn" href="focus.html">🎯 Focus Mode</a>
+      <a class="launch-btn" href="wake-up.html?view=eink">📖 Wake Up, e-ink (Boox)</a>
+      <a class="launch-btn" href="wake-up.html?view=colour">🎨 Wake Up, colour</a>
     </div>
   </div>
 </div>
@@ -503,6 +570,108 @@ async function connectSpotify() {
   } finally {
     sessionStorage.removeItem('sp_verifier'); sessionStorage.removeItem('sp_state');
   }
+})();
+/* ── Move settings to another device (phone / Boox) ──────────────────
+   Code = "ANA1." + base64url(salt[16] | iv[12] | AES-GCM(deflate(JSON)))
+   Key  = PBKDF2-SHA256(password, salt, 250k). The link uses #import=…,
+   and the part after # is never sent to GitHub or any other server. */
+const XFER_SKIP = new Set([
+  'ana_setup_auth', 'ana_google_accessToken', 'ana_govee_devices', 'ana_gmail_added', 'ana_sunrise_last',
+  'ana_spotify_accessToken', 'ana_spotify_refreshToken', 'ana_spotify_pkce', 'ana_spotify_scopes', 'ana_view',
+]);
+const b64u = bytes => { let s = ''; bytes.forEach(b => s += String.fromCharCode(b)); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); };
+const unb64u = str => Uint8Array.from(atob(str.replace(/-/g,'+').replace(/_/g,'/') + '==='.slice((str.length + 3) % 4)), c => c.charCodeAt(0));
+async function streamBytes(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
+async function xferKey(pass, salt) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 250000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+function xferMsg(id, ok, text) { const el = document.getElementById(id); el.className = 'status ' + (ok ? 'success' : 'error'); el.textContent = text; }
+
+async function makeTransfer() {
+  const pass = document.getElementById('xferPass').value;
+  if (pass.length < 6) return xferMsg('xferStatus', false, 'Choose a password with at least 6 characters.');
+  const data = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k.startsWith('ana_') && !XFER_SKIP.has(k)) data[k] = localStorage.getItem(k);
+  }
+  const n = Object.keys(data).length;
+  if (!n) return xferMsg('xferStatus', false, 'Nothing saved on this device yet.');
+  try {
+    let plain = new TextEncoder().encode(JSON.stringify({ v: 1, data }));
+    if (window.CompressionStream) plain = await streamBytes(plain, new CompressionStream('deflate'));
+    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await xferKey(pass, salt), plain));
+    const all = new Uint8Array(1 + 16 + 12 + ct.length);
+    all[0] = window.CompressionStream ? 1 : 0; all.set(salt, 1); all.set(iv, 17); all.set(ct, 29);
+    const link = location.origin + location.pathname + '#import=ANA1.' + b64u(all);
+    document.getElementById('xferLink').value = link;
+    document.getElementById('xferOut').style.display = '';
+    document.getElementById('xferShare').style.display = navigator.share ? '' : 'none';
+    const box = document.getElementById('xferQr');
+    box.innerHTML = '';
+    try {
+      const qr = qrcode(0, 'L'); qr.addData(link); qr.make();
+      box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+      document.getElementById('xferQrHint').style.display = '';
+    } catch (e) {
+      document.getElementById('xferQrHint').style.display = 'none';
+      box.textContent = 'Too much to fit in a QR code: use the link below instead.';
+    }
+    xferMsg('xferStatus', true, `✓ Transfer code ready with ${n} setting(s). It only works with your password.`);
+  } catch (e) {
+    xferMsg('xferStatus', false, 'Could not make the code: ' + e.message);
+  }
+}
+function copyTransfer() {
+  const t = document.getElementById('xferLink');
+  (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).catch(() => { t.select(); document.execCommand('copy'); });
+  xferMsg('xferStatus', true, '✓ Link copied.');
+}
+function shareTransfer() {
+  navigator.share({ title: 'ANA setup', url: document.getElementById('xferLink').value }).catch(() => {});
+}
+function usePasted() {
+  const v = document.getElementById('pasteCode').value.trim();
+  const m = v.match(/ANA1\.[A-Za-z0-9_-]+/);
+  if (!m) return xferMsg('xferStatus', false, 'That does not look like an ANA transfer code.');
+  sessionStorage.setItem('ana_import_code', m[0]);
+  showImport();
+}
+function showImport() {
+  const card = document.getElementById('importCard');
+  card.style.display = '';
+  card.scrollIntoView({ block: 'start' });
+  document.getElementById('importPass').focus();
+}
+async function importSettings() {
+  const code = sessionStorage.getItem('ana_import_code') || '';
+  const pass = document.getElementById('importPass').value;
+  try {
+    const all = unb64u(code.replace(/^ANA1\./, ''));
+    const plainC = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(17, 29) }, await xferKey(pass, all.slice(1, 17)), all.slice(29)));
+    let plain = plainC;
+    if (all[0] === 1) {
+      if (!window.DecompressionStream) throw new Error('This browser is too old. Update Chrome and try again.');
+      plain = await streamBytes(plainC, new DecompressionStream('deflate'));
+    }
+    const { data } = JSON.parse(new TextDecoder().decode(plain));
+    let n = 0;
+    for (const [k, v] of Object.entries(data || {})) if (k.startsWith('ana_') && !XFER_SKIP.has(k)) { localStorage.setItem(k, v); n++; }
+    sessionStorage.removeItem('ana_import_code');
+    xferMsg('importStatus', true, `✓ ${n} setting(s) saved on this device. Now tap 🎵 Connect Spotify below, then open the dashboard.`);
+    loadCurrent();
+  } catch (e) {
+    xferMsg('importStatus', false, e.name === 'OperationError' ? 'Wrong password (or the code was cut off). Try again.' : 'Could not read the code: ' + e.message);
+  }
+}
+(function takeImportFromLink() {
+  const m = location.hash.match(/import=(ANA1\.[A-Za-z0-9_-]+)/);
+  if (!m) return;
+  sessionStorage.setItem('ana_import_code', m[1]);
+  history.replaceState(null, '', location.pathname + location.search); // drop the code from the address bar
+  showImport();
 })();
 </script>
 </body>

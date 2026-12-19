@@ -3,6 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#0a0a0f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <script src="app.js"></script>
   <title>ANA — Wake Up Mode</title>
   <link rel="stylesheet" href="style.css">
   <style>
@@ -214,6 +221,7 @@
                  background:transparent; color:var(--text2); font-size:.75rem; cursor:pointer; }
     .gm-addall:hover { border-color:var(--accent); color:var(--accent2); }
   </style>
+  <link rel="stylesheet" href="app.css">
 </head>
 <body>
 
@@ -393,12 +401,13 @@
 function updateClock() {
   const now = new Date();
   const time = now.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
-  document.getElementById('clock').textContent = time;
-
   const date = now.toLocaleDateString('en-GB', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
   });
-  document.getElementById('date-line').textContent = date;
+  // Only touch the screen when the text changes (keeps e-ink screens calm)
+  const clockEl = document.getElementById('clock'), dateEl = document.getElementById('date-line');
+  if (clockEl.textContent !== time) clockEl.textContent = time;
+  if (dateEl.textContent !== date) dateEl.textContent = date;
 }
 updateClock();
 setInterval(updateClock, 10000);
@@ -1032,6 +1041,7 @@ async function loadSpotify() {
 // Local progress tick between polls
 clearInterval(spTick);
 spTick = setInterval(() => {
+  if (window.ANA_EINK) return; // e-ink: no per-second progress redraw
   if (!spState?.is_playing || !spState.item) return;
   const now = Date.now();
   spState.progress_ms = (spState.progress_ms || 0) + (now - (spState._at || now));
