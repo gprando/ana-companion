@@ -107,6 +107,7 @@
     }
     .habit-name { flex: 1; font-size: 0.95rem; }
     .habit-progress { font-size: 0.7rem; color: var(--text3); white-space: nowrap; }
+    .habit-progress:empty { display: none; }
     .habit.done { opacity: 0.45; }
     .habit.done .habit-name { text-decoration: line-through; }
     .habit .tick {
@@ -764,6 +765,7 @@ function ttToken() {
 }
 async function tt(path, opts = {}) {
   const r = await fetch(TT_BASE + path, {
+    cache: 'no-store',                 // always read fresh check-ins, never a cached copy
     ...opts,
     headers: { Authorization: `Bearer ${ttToken()}`, 'Content-Type': 'application/json', ...(opts.headers || {}) },
   });
@@ -882,18 +884,37 @@ function habitToday(h, today, doneThisWeek) {
   return { due: true };
 }
 
-let HABIT_SECTIONS = null;
+// A check-in counts as done when TickTick marks it completed (status 2), or when its value
+// reached the goal and it was not explicitly marked "not completed" (status 1).
+// Status: 0 = unmarked, 1 = not completed, 2 = completed.
+function checkinDone(ci, goal) {
+  if (!ci) return false;
+  if (ci.status === 2) return true;
+  if (ci.status === 1) return false;
+  return (ci.value ?? 0) >= (ci.goal ?? goal);
+}
+function sectionLabel(name) {
+  const n = String(name || '').replace(/^_+/, '').trim();   // "_morning" → "Morning"
+  return n ? n[0].toUpperCase() + n.slice(1) : '';
+}
+
+let HABIT_BUSY = 0;          // taps still saving; the 5-minute refresh waits for them
 async function loadHabits() {
+  if (HABIT_BUSY) return;
   const box = document.getElementById('habit-groups');
   if (!ttToken()) { box.innerHTML = `<div class="task-meta">Connect TickTick in setup.html to see your habits</div>`; return; }
   try {
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const monday = new Date(today); monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
-    if (!HABIT_SECTIONS) HABIT_SECTIONS = await tt('/habit/sections').catch(() => []);
-    const habits = (await tt('/habit')).filter(h => (h.status ?? 0) === 0);
+    const [sections, allHabits] = await Promise.all([
+      tt('/habit/sections').catch(() => []),
+      tt('/habit'),
+    ]);
+    const habits = (allHabits || []).filter(h => (h.status ?? 0) === 0);
     const ids = habits.map(h => h.id);
+    // No silent fallback here: if check-ins can't be read, every habit would wrongly look undone.
     const checkins = ids.length
-      ? await tt(`/habit/checkins?habitIds=${ids.join(',')}&from=${stamp(monday)}&to=${stamp(today)}`).catch(() => [])
+      ? await tt(`/habit/checkins?habitIds=${ids.join(',')}&from=${stamp(monday)}&to=${stamp(today)}`)
       : [];
 
     const byHabit = {};
@@ -906,22 +927,23 @@ async function loadHabits() {
     for (const h of habits) {
       const cis = byHabit[h.id] || [];
       const goal = h.goal || 1;
-      const isDone = ci => (ci.value ?? 0) >= (ci.goal ?? goal);
       const todayCi = cis.find(ci => ci.stamp === todayStamp);
-      const doneToday = todayCi ? isDone(todayCi) : false;
-      const doneThisWeek = cis.filter(isDone).length;
+      const doneToday = checkinDone(todayCi, goal);
+      const doneThisWeek = cis.filter(ci => checkinDone(ci, goal)).length;
       const info = habitToday(h, today, doneThisWeek);
       if (!info.due) continue;
       if (info.weekly && info.weekly.done >= info.weekly.target && !doneToday) continue; // weekly goal met
+      const value = doneToday ? Math.max(todayCi?.value ?? goal, goal) : (todayCi?.value ?? 0);
       let progress = '';
       if (info.weekly) progress = `${info.weekly.done}/${info.weekly.target} wk`;
-      else if (goal > 1) progress = `${todayCi?.value ?? 0}/${goal}`;
-      rows.push({ h, doneToday, progress, value: todayCi?.value ?? 0, goal });
+      else if (goal > 1) progress = `${value}/${goal}`;
+      rows.push({ h, doneToday, progress, value, goal, step: h.step > 0 ? h.step : 1 });
     }
 
-    // Group by TickTick habit section, in TickTick's order
-    const secOrder = (HABIT_SECTIONS || []).map(s => s.id);
-    const secName = Object.fromEntries((HABIT_SECTIONS || []).map(s => [s.id, s.name]));
+    // Group by TickTick habit section, in TickTick's order (by sortOrder, not list order)
+    const secs = [...(sections || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    const secOrder = secs.map(s => s.id);
+    const secName = Object.fromEntries(secs.map(s => [s.id, sectionLabel(s.name)]));
     const groups = {};
     rows.forEach(r => (groups[r.h.sectionId || '-1'] ||= []).push(r));
     const keys = Object.keys(groups).sort((a, b) => {
@@ -929,35 +951,70 @@ async function loadHabits() {
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
     });
 
-    const done = rows.filter(r => r.doneToday).length;
-    document.getElementById('habit-summary').textContent = rows.length ? `${done}/${rows.length} done` : '';
-    if (!rows.length) { box.innerHTML = `<div class="task-meta">No habits today 🌿</div>`; return; }
+    const summary = () => {
+      const all = box.querySelectorAll('.habit').length, done = box.querySelectorAll('.habit.done').length;
+      document.getElementById('habit-summary').textContent = all ? `${done}/${all} done` : '';
+    };
+    if (!rows.length) {
+      document.getElementById('habit-summary').textContent = '';
+      box.innerHTML = `<div class="task-meta">No habits today 🌿</div>`; return;
+    }
 
     box.innerHTML = keys.map(k => {
-      const label = secName[k] && !/^_/.test(secName[k]) ? secName[k] : (k === '-1' ? 'Anytime' : 'Other');
+      const label = secName[k] || (k === '-1' ? 'Anytime' : 'Other');
       const items = groups[k]
         .sort((a, b) => a.doneToday - b.doneToday || (a.h.sortOrder ?? 0) - (b.h.sortOrder ?? 0))
-        .map(r => `<li class="habit ${r.doneToday ? 'done' : ''}" data-id="${esc(r.h.id)}" data-value="${r.value}" data-goal="${r.goal}">
+        .map(r => `<li class="habit ${r.doneToday ? 'done' : ''}" data-id="${esc(r.h.id)}" data-value="${r.value}" data-goal="${r.goal}" data-step="${r.step}" data-weekly="${r.progress.endsWith('wk') ? 1 : 0}" title="${r.doneToday ? 'Tap to undo' : 'Tap to check in'}">
           <span class="habit-icon" style="background:${esc(r.h.color || '#7c6af7')}33">${esc(habitEmoji(r.h))}</span>
           <span class="habit-name">${esc(r.h.name.trim())}</span>
-          ${r.progress ? `<span class="habit-progress">${r.progress}</span>` : ''}
+          <span class="habit-progress">${r.progress}</span>
           <span class="tick">${r.doneToday ? '✓' : ''}</span>
         </li>`).join('');
       return `<div class="section-label">${esc(label)}</div><ul class="habit-list">${items}</ul>`;
     }).join('');
+    summary();
 
-    // Tap to check in (adds one step; Boolean habits complete in one tap)
-    box.querySelectorAll('.habit:not(.done)').forEach(li => li.addEventListener('click', async () => {
-      const value = Math.min(+li.dataset.value + 1, +li.dataset.goal);
+    // Tap to check in: adds one step (Boolean habits complete in one tap).
+    // Tap a done habit to undo today's check-in.
+    box.querySelectorAll('.habit').forEach(li => li.addEventListener('click', async () => {
+      if (li.dataset.saving) return;                       // ignore a second tap while saving
+      const goal = +li.dataset.goal, step = +li.dataset.step, before = +li.dataset.value;
+      const wasDone = li.classList.contains('done');
+      const value = wasDone ? 0 : Math.min(before + step, goal);
+      const complete = value >= goal;
+      const now = ttDate(new Date());
+      const body = { stamp: todayStamp, value, goal, status: complete ? 2 : 0, opTime: now };
+      if (complete) body.time = now;
+
+      // Show the result straight away; put it back if TickTick refuses
+      const show = (v, done) => {
+        li.dataset.value = v;
+        li.classList.toggle('done', done);
+        li.querySelector('.tick').textContent = done ? '✓' : '';
+        li.title = done ? 'Tap to undo' : 'Tap to check in';
+        if (goal > 1 && li.dataset.weekly !== '1') li.querySelector('.habit-progress').textContent = `${v}/${goal}`;
+        summary();
+      };
+      li.dataset.saving = '1'; li.style.opacity = '.6';
+      show(value, complete);
+      HABIT_BUSY++;
+      let ok = true;
       try {
-        await tt(`/habit/${li.dataset.id}/checkin`, { method: 'POST',
-          body: JSON.stringify({ stamp: todayStamp, value, goal: +li.dataset.goal }) });
-      } catch {}
-      loadHabits();
-    }, { once: true }));
+        await tt(`/habit/${li.dataset.id}/checkin`, { method: 'POST', body: JSON.stringify(body) });
+      } catch (e) {
+        ok = false;
+        console.warn(e);
+        show(before, wasDone);
+        document.getElementById('habit-summary').textContent = `⚠ not saved (${String(e.message).match(/\d{3}$/)?.[0] || 'offline'})`;
+      }
+      HABIT_BUSY--;
+      delete li.dataset.saving; li.style.opacity = '';
+      if (ok && !HABIT_BUSY) setTimeout(loadHabits, 1500);  // re-read so streaks/weekly counts match TickTick
+    }));
   } catch (e) {
     console.warn(e);
-    box.innerHTML = `<div class="task-meta">Couldn't load habits from TickTick</div>`;
+    const code = String(e.message).match(/\d{3}$/)?.[0];
+    box.innerHTML = `<div class="task-meta">Couldn't load habits from TickTick${code ? ` (error ${code}${code === '401' ? ': check the API token in setup.html' : ''})` : ''}</div>`;
   }
 }
 
