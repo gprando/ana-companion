@@ -59,8 +59,7 @@ ana-companion/
 
 ## Status
 
-🚧 **Phase 1: Personal prototype** — Building and testing in Gabi's home in Hallonbergen, Sweden.
-
+🚧 **Phase 1: Personal prototype** 
 ---
 
 ## Vision
