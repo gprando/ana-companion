@@ -3,7 +3,7 @@
    - Pages and files from this site: network first, so every change you push shows up at once;
      the last copy is used only when the device is offline.
    - Calls to other sites (TickTick, Google, Spotify, Govee, weather…) are never cached. */
-const CACHE = 'ana-shell-v1';
+const CACHE = 'ana-shell-v2';
 const SHELL = [
   'wake-up.html', 'focus.html', 'setup.html', 'style.css', 'app.css', 'app.js',
   'config.default.js', 'lights.js', 'deltaco.js', 'manifest.webmanifest',

@@ -85,6 +85,27 @@
 
   /* ── Capability helpers ──────────────────────── */
   const cap = (d, instance) => d.caps.find(c => c.instance === instance);
+
+  /* ── Colours ─────────────────────────────────── */
+  // Preset swatches. Names are shown as text on the e-ink view.
+  const COLOURS = [
+    { name: 'Red',    rgb: 0xFF0000 },
+    { name: 'Orange', rgb: 0xFF7A00 },
+    { name: 'Yellow', rgb: 0xFFD200 },
+    { name: 'Green',  rgb: 0x00E060 },
+    { name: 'Cyan',   rgb: 0x00D4FF },
+    { name: 'Blue',   rgb: 0x0040FF },
+    { name: 'Purple', rgb: 0x8A2BE2 },
+    { name: 'Pink',   rgb: 0xFF3D9A },
+  ];
+  const WHITES = [
+    { name: 'Warm white', k: 2700, rgb: 0xFFB46B },
+    { name: 'Cool white', k: 6000, rgb: 0xE6EEFF },
+  ];
+  const hex6 = n => '#' + (n >>> 0).toString(16).padStart(6, '0').slice(-6);
+  const hasRgb    = d => !!cap(d, 'colorRgb');
+  const hasKelvin = d => !!cap(d, 'colorTemperatureK');
+  const openColour = new Set();      // lamps whose colour row is open
   const musicCap = d => d.caps.find(c => c.type === 'devices.capabilities.music_setting');
 
   // Music modes the lamp offers, as [{name, value}]
@@ -129,6 +150,9 @@
         ${devices.map((d, i) => {
           const modes = musicModes(d);
           const hasBri = !!cap(d, 'brightness');
+          const canColour = hasRgb(d) || hasKelvin(d);
+          const open = openColour.has(d.device);
+          const curCss = d.rgb != null ? hex6(d.rgb) : '';
           return `
           <li class="light ${d.on ? 'on' : ''} ${d.online === false ? 'offline' : ''}" data-i="${i}">
             <button class="light-toggle" data-act="toggle" title="On / off">${d.on ? '💡' : '⚪'}</button>
@@ -143,12 +167,50 @@
                 <option value="">🎵 Music</option>
                 ${modes.map(m => `<option value="${esc(m.value)}">${esc(m.name)}</option>`).join('')}
               </select>` : ''}
+            ${canColour ? `
+              <button class="light-btn small light-colour-btn ${open ? 'active' : ''}" data-act="colour" title="Colour"
+                ${curCss ? `style="border-color:${curCss}"` : ''}>🎨<span class="eink-label"> Colour</span></button>` : ''}
             </div>
+            ${canColour && open ? colourRow(d) : ''}
           </li>`;
         }).join('')}
       </ul>`;
     body.dataset.anyOn = anyOn ? '1' : '0';
     renderCatPopup();
+  }
+
+  function colourRow(d) {
+    const sw = c => `<button class="light-swatch" data-rgb="${c.rgb}" title="${c.name}" aria-label="${c.name}">
+        <span class="sw-dot" style="background:${hex6(c.rgb)}"></span><span class="sw-name">${c.name}</span></button>`;
+    const wh = c => `<button class="light-swatch white" data-white="${c.k}" data-rgb="${c.rgb}" title="${c.name}">
+        <span class="sw-dot" style="background:${hex6(c.rgb)}"></span><span class="sw-name sw-name-always">${c.name.replace(' white', '')}</span></button>`;
+    return `
+      <div class="light-colours">
+        ${hasRgb(d) ? COLOURS.map(sw).join('') : ''}
+        ${WHITES.map(wh).join('')}
+        ${hasRgb(d) ? `<label class="light-swatch custom" title="Any colour">
+          <input type="color" class="light-picker" value="${d.rgb != null ? hex6(d.rgb) : '#ffb46b'}">
+          <span class="sw-name sw-name-always">More…</span></label>` : ''}
+      </div>`;
+  }
+
+  async function setColour(d, rgb) {
+    if (!d.on) await setPower(d, true);
+    await control(d, 'devices.capabilities.color_setting', 'colorRgb', rgb);
+    d.rgb = rgb; d.kelvin = null; d.on = true;
+  }
+
+  async function setWhite(d, k, rgbFallback) {
+    if (!d.on) await setPower(d, true);
+    const r = kelvinRange(d);
+    if (r) {
+      const kelvin = Math.min(r.max, Math.max(r.min, k));
+      await control(d, 'devices.capabilities.color_setting', 'colorTemperatureK', kelvin);
+      d.kelvin = kelvin; d.rgb = null;
+    } else {
+      await setColour(d, rgbFallback);
+    }
+    d.on = true;
   }
 
   function flash(text) {
@@ -179,6 +241,11 @@
       if (sunrise.running) stopSunrise(); else runSunrise(2 * 60 * 1000, 0, true);
       render(); return;
     }
+    if (btn.dataset.act === 'colour') {             // just opens / closes the colour row
+      const d = devices[+btn.closest('.light').dataset.i];
+      if (openColour.has(d.device)) openColour.delete(d.device); else openColour.add(d.device);
+      render(); return;
+    }
     if (sunrise.running) { stopSunrise(); flash('Sunrise stopped'); }   // any manual control wins
     try {
       if (btn.dataset.all) {
@@ -191,6 +258,12 @@
       const li = btn.closest('.light'); if (!li) return;
       const d = devices[+li.dataset.i];
       const act = btn.dataset.act;
+      if (btn.classList.contains('light-swatch')) {
+        const name = btn.title;
+        if (btn.dataset.white) await setWhite(d, +btn.dataset.white, +btn.dataset.rgb);
+        else await setColour(d, +btn.dataset.rgb);
+        flash('🎨 ' + d.name + ': ' + name);
+      }
       if (act === 'toggle') await setPower(d, !d.on);
       if (act === 'dim' || act === 'bright') {
         const cur = d.brightness != null ? d.brightness : 50;
@@ -209,6 +282,14 @@
     }
     if (e.target.classList.contains('sunrise-time')) {
       if (e.target.value) { ls.setItem('ana_sunrise_time', e.target.value); flash('Sunrise at ' + e.target.value); }
+      return;
+    }
+    if (e.target.classList.contains('light-picker')) {
+      const d = devices[+e.target.closest('.light').dataset.i];
+      const rgb = parseInt(e.target.value.slice(1), 16);
+      if (sunrise.running) stopSunrise();
+      try { await setColour(d, rgb); flash('🎨 ' + d.name + ': ' + e.target.value); render(); }
+      catch (err) { flash(err.message); }
       return;
     }
     const sel = e.target.closest('select.light-music');

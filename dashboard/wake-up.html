@@ -175,6 +175,21 @@
       border-radius: 8px; font-size: 0.8rem; padding: 0.15rem; margin-left: auto;
     }
     .light button:focus-visible, .light-music:focus-visible, .lights-all button:focus-visible { outline: 2px solid var(--accent2); }
+    .eink-label { display: none; }
+    .light-colours { display: flex; flex-wrap: wrap; gap: 0.35rem; width: 100%; padding-left: 2.6rem; }
+    .light-swatch {
+      display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer;
+      background: transparent; border: 1px solid var(--card-border); border-radius: 999px;
+      padding: 0.15rem; color: var(--text2); font-size: 0.72rem;
+    }
+    .light-swatch .sw-dot { width: 1.3rem; height: 1.3rem; border-radius: 50%; display: block; }
+    .light-swatch .sw-name { display: none; }
+    .light-swatch .sw-name-always { display: inline; padding-right: 0.4rem; }
+    .light-swatch:focus-visible { outline: 2px solid var(--accent2); }
+    .light-swatch.custom { position: relative; }
+    .light-picker { width: 1.3rem; height: 1.3rem; border: none; padding: 0; background: none; border-radius: 50%; cursor: pointer; }
+    .light-picker::-webkit-color-swatch-wrapper { padding: 0; }
+    .light-picker::-webkit-color-swatch { border: none; border-radius: 50%; }
     /* Spotify card */
     .sp-top { display:flex; align-items:center; gap:.9rem; }
     .sp-art { width:4.2rem; height:4.2rem; border-radius:10px; background:var(--bg3) center/cover; flex-shrink:0;
