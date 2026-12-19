@@ -161,3 +161,60 @@ html.eink .light-swatch { padding: .35rem .7rem; border-radius: 8px; font-size: 
 html.eink .light-swatch .sw-dot, html.eink .light-swatch.custom { display: none !important; }
 html.eink .light-swatch .sw-name { display: inline; padding: 0; color: #000; }
 html.eink .light-colour-btn { border-color: #000 !important; }
+
+/* ── Morning routine (routine.js): ⏰ button, banner, settings ── */
+.rt-bar { display: flex; gap: .35rem; justify-content: flex-end; margin-top: .35rem; }
+.rt-btn {
+  font: inherit; font-size: .78rem; padding: .3rem .65rem; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--card-border, #2a2a4a); background: var(--bg3, #1a1a26); color: var(--text, #e8e6f0);
+}
+.rt-btn.dim { color: var(--text2, #9994b8); }
+.rt-toggle.on { background: rgba(245,158,107,.22); border-color: #f59e6b; }
+.rt-banner {
+  position: fixed; left: 50%; bottom: 2.4rem; transform: translateX(-50%); z-index: 60; width: 30rem; max-width: calc(100vw - 1.6rem);
+  background: #241a10; border: 2px solid #f59e6b; box-shadow: 0 0 40px rgba(245,158,107,.3);
+  display: flex; flex-direction: column; gap: .7rem; text-align: center;
+}
+.rt-title { font-size: 1.7rem; font-weight: 700; color: #fde3c8; }
+.rt-sub { font-size: .95rem; color: #f5c9a0; line-height: 1.4; }
+.rt-actions { display: flex; gap: .6rem; }
+.rt-big {
+  flex: 1; font: inherit; font-size: 1.05rem; padding: .8rem; border-radius: 12px; cursor: pointer;
+  border: 1px solid #f59e6b; background: rgba(245,158,107,.2); color: #fff;
+}
+.rt-big.stop { border-color: #ef4444; background: rgba(239,68,68,.25); }
+.rt-big[disabled] { opacity: .5; }
+.rt-link { background: none; border: 0; color: #f5c9a0; text-decoration: underline; font: inherit; font-size: .85rem; cursor: pointer; }
+.rt-dialog {
+  margin: auto;
+  width: 30rem; max-width: calc(100vw - 1.6rem); max-height: calc(100dvh - 2rem); overflow: auto;
+  border: 1px solid var(--card-border, #2a2a4a); border-radius: 16px; padding: 1rem 1.1rem;
+  background: #12121c; color: var(--text, #e8e6f0);
+}
+.rt-dialog::backdrop { background: rgba(0,0,0,.6); }
+.rt-form { display: flex; flex-direction: column; gap: .65rem; font-size: .92rem; }
+.rt-form fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .65rem; }
+.rt-form fieldset[disabled] { opacity: .45; }
+.rt-head { display: flex; justify-content: space-between; align-items: center; font-size: 1.1rem; }
+.rt-x { background: none; border: 0; color: inherit; font-size: 1.1rem; cursor: pointer; }
+.rt-row { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.rt-row > span:first-child { flex: 0 0 8.5rem; color: var(--text2, #9994b8); }
+.rt-row input[type=time], .rt-row select, .rt-row input[type=url] {
+  flex: 1; min-width: 0; font: inherit; padding: .35rem .5rem; border-radius: 8px;
+  border: 1px solid var(--card-border, #2a2a4a); background: var(--bg2, #111118); color: inherit;
+}
+.rt-row input[type=range] { flex: 1; }
+.rt-days { display: flex; flex-wrap: wrap; gap: .3rem; flex: 1; }
+.rt-days label { display: flex; align-items: center; gap: .15rem; font-size: .82rem; }
+.rt-check { display: flex; align-items: center; gap: .45rem; }
+.rt-check small, .rt-status { color: var(--text2, #9994b8); }
+.rt-status { font-size: .85rem; line-height: 1.4; }
+.rt-buttons { justify-content: flex-end; }
+html.eink .rt-banner, html.eink .rt-dialog { background: #fff !important; border: 2px solid #000 !important; box-shadow: none !important; }
+html.eink .rt-title, html.eink .rt-sub, html.eink .rt-link { color: #000 !important; }
+html.eink .rt-big { background: #fff !important; color: #000 !important; border: 2px solid #000 !important; }
+html.eink .rt-toggle.on { background: #000 !important; color: #fff !important; }
+@media (max-width: 760px) {
+  .rt-banner { bottom: .8rem; }
+  .rt-row > span:first-child { flex-basis: 100%; }
+}
