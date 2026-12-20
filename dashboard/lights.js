@@ -231,6 +231,12 @@
   async function onClick(e) {
     const btn = e.target.closest('button');
     if (!btn) return;
+    if (btn.dataset.cat === 'toggle') {
+      const on = !catAlarmOn();
+      ls.setItem('ana_cat_alarm', on ? '1' : '0');
+      flash(on ? '🐱 Cat alarm on (lamp turns blue)' : '🐱 Cat alarm off');
+      render(); return;
+    }
     if (btn.dataset.sunrise === 'toggle') {
       const sr = sunriseSettings();
       ls.setItem('ana_sunrise_on', sr.on ? '0' : '1');
@@ -393,9 +399,10 @@
   }
 
   /* ── Cat alert ───────────────────────────────────
-     An IFTTT applet turns one lamp red when the camera sees
-     the cat. This button puts that lamp back to warm white,
-     and lights up red while the lamp is red. */
+     An IFTTT applet turns one lamp BLUE when the camera sees
+     the cat (blue, not red, so a lamp set red by hand is no
+     false alarm). The pop-up only shows while the cat alarm
+     is switched on (ana_cat_alarm = '1'; off by default). */
   const WARM_K = 2700;
 
   function catLamp() {
@@ -404,10 +411,12 @@
            devices.find(d => /small/i.test(d.name)) || null;
   }
 
-  function isRed(d) {
+  function catAlarmOn() { return ls.getItem('ana_cat_alarm') === '1'; }
+
+  function isBlue(d) {
     if (!d || !d.on || d.rgb == null) return false;
     const r = (d.rgb >> 16) & 255, g = (d.rgb >> 8) & 255, b = d.rgb & 255;
-    return r > 150 && g < 90 && b < 90;
+    return b > 150 && r < 90 && g < 130;
   }
 
   // In the Lights card: only the menu to choose the cat-alert lamp.
@@ -416,21 +425,22 @@
     return `
       <div class="cat-row">
         <span>🐱 Cat alert lamp</span>
-        <select class="cat-lamp" title="Lamp the camera turns red when it sees the cat">
+        <select class="cat-lamp" title="Lamp the camera turns blue when it sees the cat">
           ${d ? '' : '<option value="">Pick lamp…</option>'}
           ${devices.map(x => `<option value="${esc(x.device)}" ${d && x.device === d.device ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}
         </select>
+        <button class="light-btn small ${catAlarmOn() ? 'active' : ''}" data-cat="toggle" title="Show the 'Cat is back' alarm when this lamp turns blue">${catAlarmOn() ? 'On' : 'Off'}</button>
       </div>`;
   }
 
-  // Separate pop-up card, shown only while the cat-alert lamp is red.
+  // Separate pop-up card, shown only while the alarm is on and the cat-alert lamp is blue.
   function renderCatPopup() {
     const d = catLamp();
-    const red = isRed(d);
-    if (d && red && !d.redSince) d.redSince = new Date();
-    if (d && !red) d.redSince = null;
+    const hit = catAlarmOn() && isBlue(d);
+    if (d && hit && !d.alertSince) d.alertSince = new Date();
+    if (d && !hit) d.alertSince = null;
     let pop = document.getElementById('cat-popup');
-    if (!red) { if (pop) pop.remove(); return; }
+    if (!hit) { if (pop) pop.remove(); return; }
     if (!pop) {
       pop = document.createElement('div');
       pop.id = 'cat-popup';
@@ -441,10 +451,10 @@
         try { await resetCatLamp(); } catch (err) { flash(err.message); }
       });
     }
-    const time = d.redSince.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
+    const time = d.alertSince.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
     pop.innerHTML = `
       <div class="cat-popup-title">🐱 Cat is back</div>
-      <div class="cat-popup-sub">The camera saw the cat at ${time}.<br>${esc(d.name)} is red.</div>
+      <div class="cat-popup-sub">The camera saw the cat at ${time}.<br>${esc(d.name)} is blue.</div>
       <button class="light-btn cat-btn" data-cat="reset">Reset lamp to warm white</button>`;
   }
 
@@ -465,7 +475,7 @@
 
   async function refreshCatLamp() {
     const d = catLamp();
-    if (d) { await loadState(d); render(); }
+    if (d && catAlarmOn()) { await loadState(d); render(); }
   }
 
   /* ── Start ───────────────────────────────────── */
@@ -490,7 +500,7 @@
       render();
       await refreshStates();
       setInterval(refreshStates, STATE_EVERY);
-      setInterval(refreshCatLamp, 60 * 1000);   // notice the red alert within a minute
+      setInterval(refreshCatLamp, 60 * 1000);   // notice the blue alert within a minute
       checkSunrise();
       setInterval(checkSunrise, 30 * 1000);
     } catch (err) {
