@@ -134,9 +134,10 @@
 
     const anyOn = devices.some(d => d.on);
     const sr = sunriseSettings();
+    const byRoutine = window.ANA_ROUTINE && window.ANA_ROUTINE.ownsSunrise();
     body.innerHTML = `
       <div class="sunrise-bar">
-        <span>🌅 Sunrise</span>
+        <span>🌅 Sunrise${byRoutine ? ' <small>(set by ⏰ morning routine)</small>' : ''}</span>
         <input type="time" class="sunrise-time" value="${sr.time}" title="Sunrise start">
         <button class="light-btn small ${sr.on ? 'active' : ''}" data-sunrise="toggle">${sr.on ? 'On' : 'Off'}</button>
         <button class="light-btn small" data-sunrise="test" title="2-minute preview">${sunrise.running && sunrise.test ? 'Stop' : 'Test'}</button>
@@ -380,6 +381,7 @@
   function checkSunrise() {
     const sr = sunriseSettings();
     if (!sr.on || sunrise.running || !devices.length) return;
+    if (window.ANA_ROUTINE && window.ANA_ROUTINE.ownsSunrise()) return;   // the morning routine starts it here
     if (ls.getItem('ana_sunrise_last') === todayKey()) return;
     const [h, m] = sr.time.split(':').map(Number);
     const start = new Date(); start.setHours(h, m, 0, 0);
@@ -501,7 +503,7 @@
     }
   }
 
-  window.ANA_LIGHTS = { start, runSunrise, stopSunrise, reload: () => { ls.removeItem('ana_govee_devices'); return start(); } };
+  window.ANA_LIGHTS = { start, runSunrise, stopSunrise, isSunriseRunning: () => sunrise.running, reload: () => { ls.removeItem('ana_govee_devices'); return start(); } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 })();
