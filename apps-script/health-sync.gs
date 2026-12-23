@@ -113,9 +113,98 @@ function ingest_(b) {
   });
   Object.keys(hrDays).forEach(function (d) { putJ_('HS_HR_' + d, hrDays[d]); });
 
+  // Exercise / workouts (including Fit AI workouts written to Android Health Connect).
+  const rawWorkouts = b.exercises || b.exercise || b.exercise_sessions || b.workouts || [];
+  const newWorkouts = [];
+  if (rawWorkouts.length) {
+    const stored = getJ_('HS_WORKOUTS', []);
+    const seen = {};
+    stored.forEach(function (w) { seen[w.id] = w; });
+    rawWorkouts.forEach(function (r) {
+      const startIso = r.start_time || r.startTime || r.start;
+      const endIso = r.end_time || r.endTime || r.end || null;
+      if (!startIso) return;
+      const startMs = new Date(startIso).getTime();
+      if (isNaN(startMs)) return;
+      const endMs = endIso ? new Date(endIso).getTime() : NaN;
+      const durationMin = typeof r.duration_seconds === 'number'
+        ? Math.round(r.duration_seconds / 60)
+        : (typeof r.duration_minutes === 'number'
+          ? Math.round(r.duration_minutes)
+          : (!isNaN(endMs) && endMs > startMs ? Math.round((endMs - startMs) / 60000) : 0));
+      const pkg = String((r.metadata && (r.metadata.data_origin || r.metadata.dataOrigin || r.metadata.package)) || r.source || '').toLowerCase();
+      const source = pkg.indexOf('fitai') >= 0 || pkg.indexOf('fit_ai') >= 0 ? 'fit-ai'
+        : pkg.indexOf('shealth') >= 0 || pkg.indexOf('samsung') >= 0 ? 'samsung-health'
+        : (r.source || (pkg ? pkg.split('.').slice(-1)[0] : 'health-connect'));
+      const type = String(r.exercise_type || r.exerciseType || r.type || 'strength').replace(/^EXERCISE_TYPE_/i, '').toLowerCase();
+      const title = String(r.title || r.name || type.replace(/_/g, ' ')).slice(0, 120);
+      const id = String((r.metadata && r.metadata.id) || (source + ':' + new Date(startMs).toISOString()));
+      const entry = {
+        id: id,
+        start: new Date(startMs).toISOString(),
+        end: !isNaN(endMs) ? new Date(endMs).toISOString() : null,
+        durationMin: durationMin,
+        type: type,
+        title: title,
+        source: source,
+      };
+      if (!seen[id]) newWorkouts.push(entry);
+      seen[id] = entry;
+      n++;
+    });
+    const merged = Object.keys(seen).map(function (k) { return seen[k]; })
+      .sort(function (a, b) { return b.start.localeCompare(a.start); })
+      .slice(0, 20);
+    putJ_('HS_WORKOUTS', merged);
+  }
+
   P.setProperty('HS_UPDATED', new Date().toISOString());
   cleanup_();
+  mirrorToLifeLog_(newWorkouts);
   return n;
+}
+
+function mirrorToLifeLog_(newWorkouts) {
+  const url = P.getProperty('LIFE_LOG_URL');
+  const token = P.getProperty('LIFE_LOG_TOKEN');
+  if (!url || !token) return;
+  try {
+    const s = summary_();
+    const post = function (payload) {
+      const target = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'token=' + encodeURIComponent(token);
+      UrlFetchApp.fetch(target, {
+        method: 'post',
+        contentType: 'application/json',
+        payload: JSON.stringify(payload),
+        muteHttpExceptions: true,
+        followRedirects: true,
+      });
+    };
+    const today = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd');
+    post({
+      action: 'archiveHealth',
+      date: today,
+      sleepMin: s.sleep ? Math.round(s.sleep.asleep / 60) : null,
+      deepMin: s.sleep && s.sleep.stages ? Math.round(s.sleep.stages.deep / 60) : null,
+      remMin: s.sleep && s.sleep.stages ? Math.round(s.sleep.stages.rem / 60) : null,
+      restingHr: s.restingHr ? s.restingHr.bpm : null,
+      lowHr: s.lowHr ? (s.lowHr.today || s.lowHr.yesterday) : null,
+      steps: s.steps ? s.steps.today : null,
+      readinessScore: s.readiness ? s.readiness.score : null,
+    });
+    (newWorkouts || []).forEach(function (w) {
+      post({
+        action: 'logWorkout',
+        timestamp: w.start,
+        source: w.source,
+        type: w.type,
+        title: w.title,
+        durationMin: w.durationMin,
+      });
+    });
+  } catch (err) {
+    console.warn('Life Log mirror skipped: ' + err);
+  }
 }
 
 function stageKind_(v) {
@@ -136,6 +225,29 @@ function cleanup_() {
     const m = k.match(/^HS_(STEPS|HR)_(\d{4}-\d{2}-\d{2})$/);
     if (m && m[2] < limit) P.deleteProperty(k);
   });
+}
+
+function readiness_(sleep, restingHr, avgRhr) {
+  if (!sleep && !restingHr) return { score: 70, level: 'moderate', reason: 'Waiting for sleep and heart-rate data.' };
+  let score = 75;
+  const notes = [];
+  if (sleep && sleep.asleep) {
+    const hrs = sleep.asleep / 3600;
+    if (hrs >= 7.5) { score += 18; notes.push(hrs.toFixed(1) + 'h sleep'); }
+    else if (hrs >= 6.5) { score += 5; notes.push(hrs.toFixed(1) + 'h sleep'); }
+    else if (hrs >= 5.5) { score -= 12; notes.push('short sleep (' + hrs.toFixed(1) + 'h)'); }
+    else { score -= 28; notes.push('very short sleep (' + hrs.toFixed(1) + 'h)'); }
+  }
+  if (restingHr && avgRhr) {
+    const delta = restingHr - avgRhr;
+    if (delta <= -2) { score += 7; notes.push('HR below avg'); }
+    else if (delta >= 5) { score -= 15; notes.push('HR elevated (+' + delta + ')'); }
+    else if (delta >= 3) { score -= 7; notes.push('HR slightly up (+' + delta + ')'); }
+  }
+  score = Math.max(15, Math.min(100, Math.round(score)));
+  const level = score >= 75 ? 'high' : (score >= 52 ? 'moderate' : 'recover');
+  const label = level === 'high' ? 'Ready to push' : (level === 'moderate' ? 'Steady pace' : 'Prioritize recovery');
+  return { score: score, level: level, reason: label + (notes.length ? ' · ' + notes.join(', ') : '') };
 }
 
 /* ───────────── serve to the dashboard ───────────── */
@@ -165,9 +277,12 @@ function summary_() {
   const rhr = getJ_('HS_RHR', {});
   const rk = Object.keys(rhr).sort();
   const last7 = rk.slice(-7).map(function (k) { return rhr[k]; });
+  const rhrAvg = last7.length ? Math.round(last7.reduce(function (a, b) { return a + b; }, 0) / last7.length) : null;
+  const rhrLatest = rk.length ? rhr[rk[rk.length - 1]] : null;
 
   const today = days[6], yesterday = days[5];
   const hrToday = getJ_('HS_HR_' + today, null), hrYday = getJ_('HS_HR_' + yesterday, null);
+  const workouts = getJ_('HS_WORKOUTS', []);
 
   return {
     updatedAt: P.getProperty('HS_UPDATED'),
@@ -175,9 +290,10 @@ function summary_() {
     sleep: sleep,
     sleepAvg7: asleep7.length ? Math.round(asleep7.reduce(function (a, b) { return a + b; }, 0) / asleep7.length) : null,
     steps: { today: week[6].steps, yesterday: week[5].steps, week: week },
-    restingHr: rk.length ? { bpm: rhr[rk[rk.length - 1]], time: rk[rk.length - 1],
-      avg7: Math.round(last7.reduce(function (a, b) { return a + b; }, 0) / last7.length) } : null,
-    lowHr: { today: hrToday && hrToday.min, yesterday: hrYday && hrYday.min }
+    restingHr: rk.length ? { bpm: rhrLatest, time: rk[rk.length - 1], avg7: rhrAvg } : null,
+    lowHr: { today: hrToday && hrToday.min, yesterday: hrYday && hrYday.min },
+    readiness: readiness_(sleep, rhrLatest, rhrAvg),
+    workouts: workouts,
   };
 }
 

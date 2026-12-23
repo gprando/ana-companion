@@ -17,10 +17,27 @@ function cors(origin) {
   return {
     'Access-Control-Allow-Origin': origin === ALLOWED_ORIGIN ? origin : 'null',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Govee-API-Key',
+    'Access-Control-Allow-Headers': 'Content-Type, Govee-API-Key, X-Ana-Token',
     'Access-Control-Max-Age': '86400',
     'Vary': 'Origin',
   };
+}
+
+async function verifyDashToken(provided, expected) {
+  if (!expected) return true; // optional for backwards compatibility
+  if (!provided) return false;
+  const enc = new TextEncoder();
+  const [a, b] = await Promise.all([
+    crypto.subtle.digest('SHA-256', enc.encode(provided)),
+    crypto.subtle.digest('SHA-256', enc.encode(expected)),
+  ]);
+  const ua = new Uint8Array(a), ub = new Uint8Array(b);
+  if (typeof crypto.subtle.timingSafeEqual === 'function') {
+    return crypto.subtle.timingSafeEqual(ua, ub);
+  }
+  let diff = 0;
+  for (let i = 0; i < ua.length; i++) diff |= ua[i] ^ ub[i];
+  return diff === 0;
 }
 
 export default {
@@ -28,6 +45,9 @@ export default {
     const origin = request.headers.get('Origin') || '';
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
     if (origin !== ALLOWED_ORIGIN) return new Response('Forbidden', { status: 403 });
+
+    const ok = await verifyDashToken(request.headers.get('X-Ana-Token') || '', env.DASH_TOKEN || '');
+    if (!ok) return new Response('Unauthorized', { status: 401, headers: cors(origin) });
 
     const url = new URL(request.url);
     if (!ALLOWED_PATHS.includes(url.pathname)) return new Response('Not found', { status: 404, headers: cors(origin) });

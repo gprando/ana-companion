@@ -3,11 +3,11 @@
    - Pages and files from this site: network first, so every change you push shows up at once;
      the last copy is used only when the device is offline.
    - Calls to other sites (TickTick, Google, Spotify, Govee, weather…) are never cached. */
-const CACHE = 'ana-shell-v5';
+const CACHE = 'ana-shell-v6';
 const SHELL = [
-  'wake-up.html', 'focus.html', 'setup.html', 'style.css', 'app.css', 'app.js',
-  'config.default.js', 'lights.js', 'deltaco.js', 'routine.js', 'calendar.js', 'manifest.webmanifest',
-  'icons/icon-192.png', 'icons/icon-512.png',
+  'wake-up.html', 'focus.html', 'evening.html', 'setup.html', 'style.css', 'app.css', 'app.js',
+  'config.default.js', 'lights.js', 'deltaco.js', 'routine.js', 'calendar.js', 'ticktick.js', 'hub.js',
+  'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 
 self.addEventListener('install', e => {

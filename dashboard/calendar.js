@@ -11,10 +11,10 @@
      problem: '' or a sentence that says what is wrong, to show on the card */
 (function () {
   const ls = window.localStorage;
-  const CALENDARS = [
-    'profgabiprando@gmail.com',
-    'uvart9flrktnnp77fh2k1lfns8rcm7nv@import.calendar.google.com',
-  ];
+  const configuredCalendarIds = () => (ls.getItem('ana_calendar_ids') || '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
   const google = () => (typeof ANA_CONFIG !== 'undefined' && ANA_CONFIG.google) || {};
 
   /* ── Apps Script ── */
@@ -24,10 +24,13 @@
     let raw;
     try {
       const u = new URL(ls.getItem('ana_gmail_script_url'));
-      u.search = new URLSearchParams({
+      const params = {
         token: ls.getItem('ana_gmail_token'), action: 'calendar',
-        from: from.toISOString(), to: to.toISOString(), calendars: CALENDARS.join(','),
-      });
+        from: from.toISOString(), to: to.toISOString(),
+      };
+      const ids = configuredCalendarIds();
+      if (ids.length) params.calendars = ids.join(',');
+      u.search = new URLSearchParams(params);
       raw = await (await fetch(u, { signal: AbortSignal.timeout(30000) })).text();
     } catch (e) {
       throw new Error(e.name === 'TimeoutError' ? 'the Email briefing script took too long' : 'the Email briefing script could not be reached');
@@ -87,7 +90,9 @@
   }
 
   async function viaSignIn(from, to) {
-    const got = await Promise.allSettled(CALENDARS.map(id => oneCalendar(id, from, to)));
+    const ids = configuredCalendarIds();
+    const list = ids.length ? ids : ['primary'];
+    const got = await Promise.allSettled(list.map(id => oneCalendar(id, from, to)));
     return {
       events: got.flatMap(g => g.status === 'fulfilled' ? g.value : []),
       problem: got.find(g => g.status === 'rejected')?.reason.message || '',

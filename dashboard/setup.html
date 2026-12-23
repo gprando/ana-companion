@@ -173,6 +173,7 @@
   <link rel="stylesheet" href="app.css">
   <script src="vendor/qrcode.js"></script>
   <script src="calendar.js"></script>
+  <script src="hub.js"></script>
 </head>
 <body>
 <div class="container">
@@ -198,6 +199,10 @@
   <div class="card" id="calendar">
     <h2>📅 Google Calendar</h2>
     <small style="color:var(--muted);display:block;margin-bottom:8px">Your Email briefing script can read the calendar too, with no sign-in that expires. Update it once: <a href="https://github.com/gprando/ana-companion/blob/main/apps-script/README.md#calendar" target="_blank" rel="noopener" style="color:var(--accent)">steps</a>. Then test it here.</small>
+    <div class="field">
+      <label>Calendar IDs <small style="color:var(--muted)">(optional comma-separated; leave blank to use private CALENDAR_IDS in Apps Script)</small></label>
+      <input type="text" id="calendarIds" placeholder="leave blank if set in Apps Script">
+    </div>
     <button class="btn secondary" type="button" onclick="testCalendar()">Test the calendar</button>
     <div class="status" id="calendarStatus"></div>
     <small style="color:var(--muted);display:block;margin:20px 0 8px">Older sign-in, not needed when the test above works. While your Google Cloud app is in "Testing", Google ends this refresh token after 7 days.</small>
@@ -265,8 +270,8 @@
   </div>
 
   <div class="card">
-    <h2>❤️ Health (Samsung Health)</h2>
-    <small style="color:var(--muted);display:block;margin-bottom:8px">Galaxy Watch → Samsung Health → Health Connect → HC Webhook app → your Apps Script. Steps: apps-script/README.md in the repo.</small>
+    <h2>❤️ Health (Samsung Health &amp; Fit AI)</h2>
+    <small style="color:var(--muted);display:block;margin-bottom:8px">Galaxy Watch &amp; Fit AI → Health Connect → HC Webhook app → your Apps Script. Steps: apps-script/README.md in the repo.</small>
     <div class="field">
       <label>Health Apps Script web app URL (/exec)</label>
       <input type="text" id="healthUrl" placeholder="https://script.google.com/macros/s/.../exec">
@@ -275,6 +280,21 @@
       <label>Health token (same as HEALTH_TOKEN in Script Properties)</label>
       <input type="password" id="healthToken" placeholder="long random string">
     </div>
+  </div>
+
+  <div class="card" id="hub">
+    <h2>🤖 ANA Hub (API + MCP + AI Time Manager)</h2>
+    <small style="color:var(--muted);display:block;margin-bottom:8px">Connects your AI Day Plan, Fit AI workout builder, Social Radar, Wind-Down log, Antigravity, and Claude. Deploy <code>ana-hub/</code> once — see ana-hub/README.md.</small>
+    <div class="field">
+      <label>ANA Hub Worker URL</label>
+      <input type="text" id="hubUrl" placeholder="https://ana-hub.yourname.workers.dev">
+    </div>
+    <div class="field">
+      <label>ANA API Token <small style="color:var(--muted)">(same as ANA_API_TOKEN secret)</small></label>
+      <input type="password" id="hubToken" placeholder="••••••••">
+    </div>
+    <button class="btn secondary" type="button" onclick="testHub()">Test ANA Hub</button>
+    <div class="status" id="hubStatus"></div>
   </div>
 
   <div class="card">
@@ -372,6 +392,7 @@
     <div class="launch-links">
       <a class="launch-btn primary" href="wake-up.html">🌅 Wake Up Mode</a>
       <a class="launch-btn" href="focus.html">🎯 Focus Mode</a>
+      <a class="launch-btn" href="evening.html">🌙 Wind Down Mode</a>
       <a class="launch-btn" href="wake-up.html?view=eink">📖 Wake Up, e-ink (Boox)</a>
       <a class="launch-btn" href="wake-up.html?view=colour">🎨 Wake Up, colour</a>
     </div>
@@ -380,6 +401,7 @@
 
 <script>
 const KEYS = {
+  calendarIds:        'ana_calendar_ids',
   googleClientId:     'ana_google_clientId',
   googleClientSecret: 'ana_google_clientSecret',
   googleRefreshToken: 'ana_google_refreshToken',
@@ -392,6 +414,8 @@ const KEYS = {
   gmailToken:         'ana_gmail_token',
   healthUrl:          'ana_health_url',
   healthToken:        'ana_health_token',
+  hubUrl:             'ana_hub_url',
+  hubToken:           'ana_hub_token',
   ticktickToken:      'ana_ticktick_token',
   tapoIp:             'ana_tapo_ip',
   tapoUser:           'ana_tapo_user',
@@ -416,6 +440,8 @@ function loadCurrent() {
     { label: 'Email briefing token',  key: 'ana_gmail_token' },
     { label: 'Health URL',            key: 'ana_health_url' },
     { label: 'Health token',          key: 'ana_health_token' },
+    { label: 'ANA Hub URL',           key: 'ana_hub_url' },
+    { label: 'ANA Hub token',         key: 'ana_hub_token' },
   ];
   const container = document.getElementById('statusItems');
   container.innerHTML = checks.map(c => {
@@ -428,6 +454,8 @@ function loadCurrent() {
   }).join('');
 
   // Pre-fill inputs with saved values (masked)
+  if (localStorage.getItem('ana_calendar_ids'))
+    document.getElementById('calendarIds').placeholder = '✓ saved: ' + localStorage.getItem('ana_calendar_ids');
   if (localStorage.getItem('ana_google_clientId'))
     document.getElementById('googleClientId').placeholder = '(saved — paste to update)';
   if (localStorage.getItem('ana_spotify_clientId'))
@@ -445,10 +473,14 @@ function loadCurrent() {
   const tuyaUrl = localStorage.getItem('ana_tuya_url');
   if (tuyaUrl) document.getElementById('tuyaUrl').placeholder = '✓ saved: ' + tuyaUrl;
   if (localStorage.getItem('ana_tuya_token')) document.getElementById('tuyaToken').placeholder = '(saved — paste to update)';
+  const hubUrl = localStorage.getItem('ana_hub_url');
+  if (hubUrl) document.getElementById('hubUrl').placeholder = '✓ saved: ' + hubUrl;
+  if (localStorage.getItem('ana_hub_token')) document.getElementById('hubToken').placeholder = '(saved — paste to update)';
 }
 
 function saveTokens() {
   const fields = {
+    calendarIds:        document.getElementById('calendarIds').value.trim(),
     googleClientId:     document.getElementById('googleClientId').value.trim(),
     googleClientSecret: document.getElementById('googleClientSecret').value.trim(),
     googleRefreshToken: document.getElementById('googleRefreshToken').value.trim(),
@@ -461,6 +493,8 @@ function saveTokens() {
     gmailToken:         document.getElementById('gmailToken').value.trim(),
     healthUrl:          document.getElementById('healthUrl').value.trim(),
     healthToken:        document.getElementById('healthToken').value.trim(),
+    hubUrl:             document.getElementById('hubUrl').value.trim().replace(/\/+$/, ''),
+    hubToken:           document.getElementById('hubToken').value.trim(),
     ticktickToken:      document.getElementById('ticktickToken').value.trim(),
     tapoIp:             document.getElementById('tapoIp').value.trim(),
     tapoUser:           document.getElementById('tapoUser').value.trim(),
@@ -516,6 +550,22 @@ async function testCalendar() {
     if (problem) xferMsg('calendarStatus', false, `Connected, but ${problem}.`);
     else xferMsg('calendarStatus', true, `✓ Calendar connected: ${events.length} event(s) in the next 7 days.`);
   } catch (e) { xferMsg('calendarStatus', false, `Not working yet: ${e.message}.`); }
+}
+
+async function testHub() {
+  const typedUrl = document.getElementById('hubUrl').value.trim().replace(/\/+$/, '');
+  const typedTok = document.getElementById('hubToken').value.trim();
+  if (typedUrl) localStorage.setItem('ana_hub_url', typedUrl);
+  if (typedTok) localStorage.setItem('ana_hub_token', typedTok);
+  if (!ANA_HUB.ready()) return xferMsg('hubStatus', false, 'Paste your ANA Hub URL and API token first.');
+  xferMsg('hubStatus', true, 'Testing…');
+  try {
+    const r = await ANA_HUB.getMode();
+    xferMsg('hubStatus', true, `✓ ANA Hub connected! Active mode: ${r.current?.label || 'Wake Up'}.`);
+    loadCurrent();
+  } catch (e) {
+    xferMsg('hubStatus', false, `Not working yet: ${e.message}.`);
+  }
 }
 
 function clearTokens() {
