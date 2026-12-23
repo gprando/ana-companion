@@ -23,7 +23,8 @@ Then add your secrets (only add the ones you use; all are optional except `ANA_A
 | Secret | Purpose |
 |---|---|
 | `ANA_API_TOKEN` | **Required.** Long random token for dashboard, REST API, and MCP clients |
-| `GEMINI_API_KEY` | Enables Gemini AI daily planning & Fit AI-aware workout routines |
+| `GEMINI_API_KEY` | Enables Gemini AI daily planning & Lyfta-aware workout routines |
+| `LYFTA_API_KEY` | Free personal key from <https://my.lyfta.app/community/api> — reads workouts/sets/progress & writes routines straight into Lyfta |
 | `GMAIL_SCRIPT_URL` / `GMAIL_TOKEN` | `apps-script/gmail-briefing.gs` `/exec` URL + `DASHBOARD_TOKEN` |
 | `CALENDAR_IDS` | Optional comma-separated calendar IDs (otherwise uses Apps Script `CALENDAR_IDS`) |
 | `HEALTH_SCRIPT_URL` / `HEALTH_TOKEN` | `apps-script/health-sync.gs` `/exec` URL + `HEALTH_TOKEN` |
@@ -38,6 +39,7 @@ Example:
 ```bash
 npx wrangler secret put ANA_API_TOKEN
 npx wrangler secret put GEMINI_API_KEY
+npx wrangler secret put LYFTA_API_KEY
 ```
 
 Optional KV namespace to persist the active ANA mode across Worker restarts:
@@ -70,11 +72,14 @@ Your MCP endpoint is:
 }
 ```
 
-### Available MCP Tools (11)
-- `ana_get_context` — read sleep/HR readiness, calendar, tasks, email summary, Fit AI workouts, social radar, mode
+### Available MCP Tools (14)
+- `ana_get_context` — read sleep/HR readiness, calendar, tasks, email summary, Lyfta workouts/schedule, social radar, mode
 - `ana_plan_day` — generate balanced daily time-management plan (Productivity, Body, Self-Care, Social)
 - `ana_schedule_block` — add a time block to Google Calendar
-- `ana_build_workout_routine` — generate weekly bodybuilding routine adapted to readiness + recent Fit AI workouts
+- `ana_build_workout_routine` — generate weekly bodybuilding routine adapted to readiness + Lyfta history, save to Google Sheet, **and push straight into Lyfta**
+- `ana_lyfta_search_exercises` — search Lyfta's official exercise catalog
+- `ana_lyfta_progress` — fetch best-set & estimated 1RM progression for an `exercise_id`
+- `ana_lyfta_push_routine` — push any custom workout days/exercises directly into Lyfta as a collection + templates
 - `ana_log_workout` — log a workout to the Google Sheet
 - `ana_social_checkin` — mark a friend/family check-in completed or add a contact
 - `ana_log_selfcare` — log evening mood, energy, and reflection
@@ -83,10 +88,17 @@ Your MCP endpoint is:
 - `ana_set_mode` — switch between `wake`, `focus`, `gym`, `decompress`, `wind-down`, `sleep` (+ lights)
 - `ana_control_lights` — list/control Govee and Deltaco (Tuya) lamps
 
-### Available MCP Resources (3)
+### Available MCP Resources (4)
 - `ana://context/today`
 - `ana://workout/plan`
+- `ana://lyfta/workouts`
 - `ana://social/radar`
+
+### Direct Lyfta REST Endpoints
+- `GET /api/lyfta/workouts` — recent detailed workouts + schedule + templates
+- `GET /api/lyfta/exercises?search=bench&limit=5` — catalog search
+- `GET /api/lyfta/progress?exercise_id=123&duration=90` — best-set & 1RM history
+- `POST /api/lyfta/push` — push a routine (`days[]`) directly to Lyfta
 
 ---
 

@@ -1,7 +1,8 @@
 /**
- * ANA Hub — connectors to Google Apps Script, TickTick, Govee, and Tuya relay.
+ * ANA Hub — connectors to Google Apps Script, TickTick, Lyfta, Govee, and Tuya relay.
  * Every connector gracefully degrades when its environment variables are omitted.
  */
+import { getLyftaWorkouts, getLyftaSchedule } from './lyfta.js';
 
 const TICKTICK_BASE = 'https://api.ticktick.com/open/v1';
 const GOVEE_BASE = 'https://openapi.api.govee.com';
@@ -268,13 +269,15 @@ export async function getUnifiedContext(env, getModeFn) {
   from.setUTCHours(0, 0, 0, 0);
   const to = new Date(from.getTime() + 2 * 86400000);
 
-  const [healthR, calR, tasksR, lifeR, mailR, modeR] = await Promise.allSettled([
+  const [healthR, calR, tasksR, lifeR, mailR, modeR, lyftaWR, lyftaSR] = await Promise.allSettled([
     getHealthSummary(env),
     getCalendarEvents(env, from.toISOString(), to.toISOString()),
     getTickTickTasks(env),
     getLifeLogSnapshot(env),
     getEmailBriefing(env, false),
     getModeFn ? getModeFn(env) : Promise.resolve({ mode: 'wake', updatedAt: null }),
+    getLyftaWorkouts(env, 8),
+    getLyftaSchedule(env),
   ]);
 
   const unpack = (r, fallback) => (r.status === 'fulfilled' ? r.value : { ...fallback, error: String(r.reason?.message || r.reason) });
@@ -284,11 +287,13 @@ export async function getUnifiedContext(env, getModeFn) {
   const lifeLog = unpack(lifeR, { configured: false, workoutsRecent: [], workoutPlan: [], socialAll: [], socialDue: [], selfCareRecent: [] });
   const email = unpack(mailR, { configured: false, summary: '', items: [], count: 0 });
   const activeMode = unpack(modeR, { mode: 'wake', updatedAt: null });
+  const lyftaW = unpack(lyftaWR, { configured: false, workouts: [] });
+  const lyftaS = unpack(lyftaSR, { configured: false, workouts: [] });
 
-  // Merge recent workouts from both Health Connect (health-sync.gs) and Google Sheet (life-log.gs)
+  // Merge recent workouts (Lyfta detailed sets first, then Health Connect and Google Sheet)
   const seenWorkouts = new Set();
   const recentWorkouts = [];
-  for (const w of [...(health.workouts || []), ...(lifeLog.workoutsRecent || [])]) {
+  for (const w of [...(lyftaW.workouts || []), ...(health.workouts || []), ...(lifeLog.workoutsRecent || [])]) {
     const key = `${w.source || 'w'}:${w.start || w.timestamp || w.title}`;
     if (!seenWorkouts.has(key)) {
       seenWorkouts.add(key);
@@ -320,6 +325,8 @@ export async function getUnifiedContext(env, getModeFn) {
       items: (email.items || []).slice(0, 6),
     },
     workouts: {
+      lyftaConfigured: Boolean(lyftaW.configured),
+      lyftaSchedule: (lyftaS.workouts || []).slice(0, 7),
       recent: recentWorkouts.slice(0, 10),
       plan: lifeLog.workoutPlan || [],
     },
@@ -334,6 +341,7 @@ export async function getUnifiedContext(env, getModeFn) {
       ticktick: ticktick.error ? 'error' : (ticktick.configured ? 'ok' : 'unconfigured'),
       lifeLog: lifeLog.error ? 'error' : (lifeLog.configured ? 'ok' : 'unconfigured'),
       email: email.error ? 'error' : (email.configured ? 'ok' : 'unconfigured'),
+      lyfta: lyftaW.error ? 'error' : (lyftaW.configured ? 'ok' : 'unconfigured'),
     },
   };
 }

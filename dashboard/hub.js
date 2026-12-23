@@ -40,6 +40,8 @@
     setMode: (mode, applyLights = true) => call('/api/mode', { method: 'POST', body: JSON.stringify({ mode, applyLights }) }),
     getWorkoutRoutine: () => call('/api/workouts/routine'),
     buildWorkoutRoutine: (goals = {}) => call('/api/workouts/routine', { method: 'POST', body: JSON.stringify(goals) }),
+    getLyftaWorkouts: () => call('/api/lyfta/workouts'),
+    pushRoutineToLyfta: payload => call('/api/lyfta/push', { method: 'POST', body: JSON.stringify(payload) }),
     logWorkout: payload => call('/api/workouts/log', { method: 'POST', body: JSON.stringify(payload) }),
     getSocial: () => call('/api/social'),
     logSocialCheckin: payload => call('/api/social/checkin', { method: 'POST', body: JSON.stringify(payload) }),

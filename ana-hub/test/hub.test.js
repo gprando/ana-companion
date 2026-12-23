@@ -71,19 +71,19 @@ test('POST /api/plan/today returns balanced fallback plan when Gemini is not con
   assert.ok(plan.workoutSuggestion.title.includes('Upper A'));
 });
 
-test('POST /api/workouts/routine builds fallback hypertrophy split with Fit AI tip', async () => {
+test('POST /api/workouts/routine builds fallback hypertrophy split with Lyfta syncTip', async () => {
   const res = await worker.fetch(
     makeReq('/api/workouts/routine', {
       method: 'POST',
       token: BASE_ENV.ANA_API_TOKEN,
-      body: { split: 'Upper / Lower', daysPerWeek: 4, equipment: 'full gym', saveToSheet: false },
+      body: { split: 'Upper / Lower', daysPerWeek: 4, equipment: 'full gym', saveToSheet: false, pushToLyfta: false },
     }),
     BASE_ENV
   );
   assert.equal(res.status, 200);
   const routine = await res.json();
   assert.equal(routine.days.length, 4);
-  assert.match(routine.fitAiTip, /Fit AI/i);
+  assert.match(routine.syncTip, /Lyfta/i);
   assert.ok(routine.days[0].exercises[0].swapOption);
 });
 
@@ -134,8 +134,10 @@ test('MCP initialize, tools/list, resources/list, and notifications work cleanly
     BASE_ENV
   );
   const toolsJson = await toolsRes.json();
-  assert.equal(toolsJson.result.tools.length, 11);
+  assert.equal(toolsJson.result.tools.length, 14);
   assert.ok(toolsJson.result.tools.some(t => t.name === 'ana_build_workout_routine'));
+  assert.ok(toolsJson.result.tools.some(t => t.name === 'ana_lyfta_push_routine'));
+  assert.ok(toolsJson.result.tools.some(t => t.name === 'ana_lyfta_progress'));
   assert.ok(toolsJson.result.tools.some(t => t.name === 'ana_draft_email'));
 
   const resList = await worker.fetch(
@@ -143,7 +145,7 @@ test('MCP initialize, tools/list, resources/list, and notifications work cleanly
     BASE_ENV
   );
   const resJson = await resList.json();
-  assert.equal(resJson.result.resources.length, 3);
+  assert.equal(resJson.result.resources.length, 4);
 });
 
 test('POST /api/health/webhook follows Apps Script 302 redirect via GET', async () => {
@@ -223,6 +225,136 @@ test('MCP tools/call ana_plan_day and ana_draft_email behave properly with mocke
     const planJson = await planRes.json();
     const content = JSON.parse(planJson.result.content[0].text);
     assert.ok(Array.isArray(content.blocks));
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('Lyfta REST read routes and routine push send exact legacy excercise_name and string sets', async () => {
+  const origFetch = globalThis.fetch;
+  const captured = [];
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    const authHeader = opts.headers?.Authorization || opts.headers?.authorization || '';
+    captured.push({ url: u, method: opts.method || 'GET', auth: authHeader, body: opts.body ? JSON.parse(opts.body) : null });
+
+    if (u.includes('/api/v1/workouts')) {
+      return new Response(JSON.stringify({
+        status: true,
+        total_records: 1,
+        workouts: [{
+          id: 901,
+          title: 'Upper A',
+          weight_unit: 'kg',
+          workout_duration: '00:52:00',
+          workout_perform_date: '2026-12-22T17:00:00Z',
+          total_volume: 4200,
+          exercises: [{
+            exercise_id: 123,
+            excercise_name: 'Bench Press',
+            exercise_type: 'weight_reps',
+            exercise_rest_time: 90,
+            sets: [{ weight: '40', reps: '10', rir: '2', is_completed: true }],
+          }],
+        }],
+      }), { status: 200 });
+    }
+    if (u.includes('/api/v1/schedule')) {
+      return new Response(JSON.stringify({ status: true, workouts: [{ id: 's1', title: 'Lower A', scheduled_date: '2026-12-24' }] }), { status: 200 });
+    }
+    if (u.includes('/api/v1/templates')) {
+      if ((opts.method || 'GET') === 'POST') {
+        return new Response(JSON.stringify({ status: true, data: { id: 777, title: 'Monday — Upper A' } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ status: true, templates: [] }), { status: 200 });
+    }
+    if (u.includes('/api/v1/collections') && opts.method === 'POST') {
+      return new Response(JSON.stringify({ status: true, data: { id: 42, title: 'ANA · Upper / Lower' } }), { status: 200 });
+    }
+    if (u.includes('/api/v1/exercises/library')) {
+      return new Response(JSON.stringify({
+        status: true,
+        data: {
+          results: [{
+            id: '123',
+            name: 'Incline Dumbbell Press',
+            exercise_type: 'weight_reps',
+            image_name: 'https://apilyfta.com/static/incline.png',
+          }],
+        },
+      }), { status: 200 });
+    }
+    if (u.includes('/api/v1/exercises/progress')) {
+      return new Response(JSON.stringify({
+        status: true,
+        weight_unit: 'kg',
+        data: [{ date: '2026-12-22', best_weight: 40, best_reps: 10, estimated_rm: '53' }],
+      }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ status: true }), { status: 200 });
+  };
+
+  try {
+    const env = { ...BASE_ENV, LYFTA_API_KEY: 'lyfta-test-key-abc' };
+
+    // 1. Read workouts & schedule
+    const wRes = await worker.fetch(makeReq('/api/lyfta/workouts', { token: BASE_ENV.ANA_API_TOKEN }), env);
+    assert.equal(wRes.status, 200);
+    const wJson = await wRes.json();
+    assert.equal(wJson.configured, true);
+    assert.equal(wJson.workouts[0].source, 'lyfta');
+    assert.equal(wJson.workouts[0].durationMin, 52);
+    assert.equal(wJson.workouts[0].exercises[0].name, 'Bench Press');
+
+    // 2. Push custom routine via POST /api/lyfta/push
+    const pRes = await worker.fetch(
+      makeReq('/api/lyfta/push', {
+        method: 'POST',
+        token: BASE_ENV.ANA_API_TOKEN,
+        body: {
+          goal: 'Nordic Wellness Split',
+          days: [{
+            dayOfWeek: 'Monday',
+            splitName: 'Upper A',
+            focusMuscles: 'Chest, Back',
+            exercises: [{ name: 'Incline Dumbbell Press', sets: 3, reps: '8-12', restSec: 120, rir: '2', progressionCue: 'Pause at bottom' }],
+          }],
+        },
+      }),
+      env
+    );
+    assert.equal(pRes.status, 200);
+    const pJson = await pRes.json();
+    assert.equal(pJson.ok, true);
+    assert.equal(pJson.collectionId, 42);
+    assert.equal(pJson.createdTemplates.length, 1);
+
+    const tplCall = captured.find(c => c.url.includes('/api/v1/templates') && c.method === 'POST');
+    assert.ok(tplCall);
+    assert.equal(tplCall.auth, 'Bearer lyfta-test-key-abc');
+    assert.equal(tplCall.body.collectionId, 42);
+    const sentEx = tplCall.body.workout.exercises[0];
+    assert.equal(sentEx.exercise_id, 123);
+    assert.equal(sentEx.excercise_name, 'Incline Dumbbell Press');
+    assert.equal(sentEx.is_rep_range_active, true);
+    assert.equal(sentEx.sets.length, 3);
+    assert.equal(sentEx.sets[0].set_type_id, 0);
+    assert.equal(sentEx.sets[0].from_reps, '8');
+    assert.equal(sentEx.sets[0].to_reps, '12');
+    assert.equal(sentEx.sets[0].rir, '2');
+
+    // 3. MCP progress tool
+    const progRes = await worker.fetch(
+      makeReq('/mcp', {
+        method: 'POST',
+        token: BASE_ENV.ANA_API_TOKEN,
+        body: { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'ana_lyfta_progress', arguments: { exercise_id: 123, duration: 90 } } },
+      }),
+      env
+    );
+    const progJson = await progRes.json();
+    const progData = JSON.parse(progJson.result.content[0].text);
+    assert.equal(progData.data[0].estimated_rm, '53');
   } finally {
     globalThis.fetch = origFetch;
   }

@@ -133,9 +133,10 @@ function ingest_(b) {
           ? Math.round(r.duration_minutes)
           : (!isNaN(endMs) && endMs > startMs ? Math.round((endMs - startMs) / 60000) : 0));
       const pkg = String((r.metadata && (r.metadata.data_origin || r.metadata.dataOrigin || r.metadata.package)) || r.source || '').toLowerCase();
-      const source = pkg.indexOf('fitai') >= 0 || pkg.indexOf('fit_ai') >= 0 ? 'fit-ai'
-        : pkg.indexOf('shealth') >= 0 || pkg.indexOf('samsung') >= 0 ? 'samsung-health'
-        : (r.source || (pkg ? pkg.split('.').slice(-1)[0] : 'health-connect'));
+      const source = pkg.indexOf('lyfta') >= 0 ? 'lyfta'
+        : (pkg.indexOf('fitai') >= 0 || pkg.indexOf('fit_ai') >= 0 ? 'fit-ai'
+        : (pkg.indexOf('shealth') >= 0 || pkg.indexOf('samsung') >= 0 ? 'samsung-health'
+        : (r.source || (pkg ? pkg.split('.').slice(-1)[0] : 'health-connect'))));
       const type = String(r.exercise_type || r.exerciseType || r.type || 'strength').replace(/^EXERCISE_TYPE_/i, '').toLowerCase();
       const title = String(r.title || r.name || type.replace(/_/g, ' ')).slice(0, 120);
       const id = String((r.metadata && r.metadata.id) || (source + ':' + new Date(startMs).toISOString()));

@@ -14,9 +14,13 @@
  *   GET  /api/context          Unified daily snapshot
  *   POST /api/plan/today       Generate AI daily time-management plan (GET also supported)
  *   POST /api/plan/apply       Apply selected time blocks to Google Calendar
- *   GET  /api/workouts/routine Read saved workout plan & recent Fit AI sessions
- *   POST /api/workouts/routine Build AI weekly routine (and optionally save to Google Sheet)
+ *   GET  /api/workouts/routine Read saved workout plan & recent workouts
+ *   POST /api/workouts/routine Build AI weekly routine (saves to Sheet & pushes to Lyfta if configured)
  *   POST /api/workouts/log     Log a workout to Google Sheet
+ *   GET  /api/lyfta/workouts   Detailed Lyfta workouts + upcoming schedule + templates
+ *   GET  /api/lyfta/exercises  Search Lyfta exercise catalog (?search=&limit=)
+ *   GET  /api/lyfta/progress   Lyfta exercise progression (?exercise_id=&duration=90)
+ *   POST /api/lyfta/push       Push a custom routine directly into Lyfta
  *   GET  /api/social           Social Radar list & due check-ins
  *   POST /api/social/checkin   Mark social check-in done
  *   POST /api/social/contact   Add or update a Social Radar contact
@@ -42,6 +46,14 @@ import {
   listTuyaDevices,
   controlTuya,
 } from './connectors.js';
+import {
+  getLyftaWorkouts,
+  getLyftaSchedule,
+  getLyftaTemplates,
+  searchLyftaExercises,
+  getLyftaExerciseProgress,
+  pushRoutineToLyfta,
+} from './lyfta.js';
 import { MODES, getMode, setMode } from './scenes.js';
 import { buildDailyPlan, buildWorkoutRoutine } from './planner.js';
 import { handleMcpRequest, MCP_SERVER_INFO, MCP_TOOLS, MCP_RESOURCES } from './mcp.js';
@@ -162,10 +174,20 @@ export default {
         return done(jsonResponse({ ok: results.every(r => r.ok !== false), created: results }, 200, cors));
       }
 
-      // ── REST API: Workouts (Fit AI bridge + routine builder) ──
+      // ── REST API: Workouts (Lyfta direct API + Google Sheet + Health Connect) ──
       if (path === '/api/workouts/routine' && request.method === 'GET') {
-        const snap = await getLifeLogSnapshot(env, 'snapshot');
-        return done(jsonResponse({ ok: true, plan: snap.workoutPlan || [], recent: snap.workoutsRecent || [] }, 200, cors));
+        const [snapR, lyftaR] = await Promise.allSettled([
+          getLifeLogSnapshot(env, 'snapshot'),
+          getLyftaWorkouts(env, 8),
+        ]);
+        const snap = snapR.status === 'fulfilled' ? snapR.value : { workoutPlan: [], workoutsRecent: [] };
+        const lyfta = lyftaR.status === 'fulfilled' ? lyftaR.value : { configured: false, workouts: [] };
+        return done(jsonResponse({
+          ok: true,
+          lyftaConfigured: Boolean(lyfta.configured),
+          plan: snap.workoutPlan || [],
+          recent: [...(lyfta.workouts || []), ...(snap.workoutsRecent || [])].slice(0, 12),
+        }, 200, cors));
       }
 
       if (path === '/api/workouts/routine' && request.method === 'POST') {
@@ -179,6 +201,12 @@ export default {
           });
           routine.sheetSaved = Boolean(saved.ok);
         }
+        if (goals.pushToLyfta !== false && env?.LYFTA_API_KEY) {
+          routine.lyfta = await pushRoutineToLyfta(env, routine, {
+            collectionId: goals.collectionId,
+            collectionTitle: goals.collectionTitle,
+          });
+        }
         return done(jsonResponse(routine, 200, cors));
       }
 
@@ -186,6 +214,50 @@ export default {
         const body = (await readJsonBody(request)) || {};
         const res = await postLifeLog(env, 'logWorkout', body);
         return done(jsonResponse(res, res.ok === false ? 400 : 200, cors));
+      }
+
+      // ── REST API: Lyfta Direct ──
+      if (path === '/api/lyfta/workouts' && request.method === 'GET') {
+        const limit = Number(url.searchParams.get('limit')) || 10;
+        const [wR, sR, tR] = await Promise.allSettled([
+          getLyftaWorkouts(env, limit),
+          getLyftaSchedule(env),
+          getLyftaTemplates(env, 20),
+        ]);
+        const w = wR.status === 'fulfilled' ? wR.value : { configured: Boolean(env?.LYFTA_API_KEY), workouts: [], error: String(wR.reason?.message || wR.reason) };
+        const s = sR.status === 'fulfilled' ? sR.value : { workouts: [] };
+        const t = tR.status === 'fulfilled' ? tR.value : { templates: [] };
+        return done(jsonResponse({
+          ok: !w.error,
+          configured: Boolean(w.configured),
+          workouts: w.workouts || [],
+          schedule: s.workouts || [],
+          templates: t.templates || [],
+          ...(w.error ? { error: w.error } : {}),
+        }, 200, cors));
+      }
+
+      if (path === '/api/lyfta/exercises' && request.method === 'GET') {
+        const search = url.searchParams.get('search') || '';
+        const limit = Number(url.searchParams.get('limit')) || 10;
+        const res = await searchLyftaExercises(env, search, limit);
+        return done(jsonResponse({ ok: true, ...res }, 200, cors));
+      }
+
+      if (path === '/api/lyfta/progress' && request.method === 'GET') {
+        const exerciseId = url.searchParams.get('exercise_id') || '';
+        const duration = Number(url.searchParams.get('duration')) || 90;
+        const res = await getLyftaExerciseProgress(env, exerciseId, duration);
+        return done(jsonResponse({ ok: res.ok !== false, ...res }, res.ok === false ? 400 : 200, cors));
+      }
+
+      if (path === '/api/lyfta/push' && request.method === 'POST') {
+        const body = (await readJsonBody(request)) || {};
+        const res = await pushRoutineToLyfta(env, body, {
+          collectionId: body.collectionId,
+          collectionTitle: body.collectionTitle,
+        });
+        return done(jsonResponse(res, res.ok ? 200 : 400, cors));
       }
 
       // ── REST API: Social Radar ──

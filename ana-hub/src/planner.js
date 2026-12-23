@@ -84,7 +84,7 @@ export function fallbackDailyPlan(context, prefs = {}) {
     {
       start: isoAtLocal(date, '16:30'),
       end: isoAtLocal(date, isRecover ? '17:00' : '17:20'),
-      title: isRecover ? 'Mobility & active recovery' : 'Strength session (Fit AI)',
+      title: isRecover ? 'Mobility & active recovery' : 'Strength session (Lyfta)',
       pillar: 'body',
       reason: isRecover
         ? 'Recovery score suggests lighter movement today to preserve consistency.'
@@ -122,7 +122,7 @@ export function fallbackDailyPlan(context, prefs = {}) {
     topThree,
     blocks,
     workoutSuggestion: {
-      title: isRecover ? '25-min mobility + easy walk' : (prefs.workoutFocus || 'Upper / Lower hypertrophy session (Fit AI)'),
+      title: isRecover ? '25-min mobility + easy walk' : (prefs.workoutFocus || 'Upper / Lower hypertrophy session (Lyfta)'),
       intensity: isRecover ? 'low' : (readiness.level === 'high' ? 'high' : 'moderate'),
       durationMin: isRecover ? 25 : 50,
       reason: readiness.reason,
@@ -145,6 +145,7 @@ export async function buildDailyPlan(env, context, prefs = {}) {
     tasks: (context.tasks || []).slice(0, 12).map(t => ({ title: t.title, priority: t.priority, project: t.projectName })),
     emailSummary: context.emailBriefing?.summary || '',
     recentWorkouts: (context.workouts?.recent || []).slice(0, 5),
+    lyftaSchedule: (context.workouts?.lyftaSchedule || []).slice(0, 5),
     workoutPlanToday: (context.workouts?.plan || []).slice(0, 3),
     socialDue: (context.social?.due || []).slice(0, 2),
     prefs,
@@ -253,23 +254,24 @@ export function fallbackWorkoutRoutine(context, goals = {}) {
     recoveryNote: isRecover
       ? 'Readiness is low today — reduce working sets by 1 or swap for mobility.'
       : 'Ready for progressive overload. Aim for 1-2 reps in reserve on main lifts.',
-    fitAiTip: 'Fit AI cannot accept routines over an API yet. Save this plan in your Google Sheet and copy each day into Fit AI as a Custom Routine; completed workouts sync back automatically via Health Connect.',
+    syncTip: 'Routines push directly into Lyfta when LYFTA_API_KEY is configured, ready on your phone and Galaxy Watch (Wear OS).',
     days,
   };
 }
 
 export async function buildWorkoutRoutine(env, context, goals = {}) {
   const prompt = [
-    'You are an evidence-based strength & hypertrophy coach designing a sustainable bodybuilding routine.',
-    'Adapt volume and intensity to the user readiness, sleep, and recent workouts (synced from Fit AI via Health Connect).',
+    'You are an evidence-based strength & hypertrophy coach designing a sustainable bodybuilding routine for a Nordic Wellness gym member using Lyfta (phone + Galaxy Watch Wear OS).',
+    'Adapt volume, weights, and intensity to readiness, sleep, and recent Lyfta workouts (sets, reps, kg, RIR).',
+    'Use standard common exercise names that match Lyfta catalog entries (e.g. "Incline Dumbbell Bench Press", "Lat Pulldown", "Romanian Deadlift").',
     'Include busy-gym machine/dumbbell swap options for every exercise to reduce ADHD friction.',
     'Return ONLY valid JSON with shape:',
-    '{"goal":"short summary","recoveryNote":"1 sentence based on sleep/HR","fitAiTip":"short reminder to copy into Fit AI custom routines","days":[{"dayOfWeek":"Monday","splitName":"Upper A","focusMuscles":"Chest, Back","targetDurationMin":50,"exercises":[{"name":"Exercise","sets":3,"reps":"8-12","restSec":90,"progressionCue":"short cue","swapOption":"machine/DB swap"}]}]}',
+    '{"goal":"short summary","recoveryNote":"1 sentence based on sleep/HR","syncTip":"short tip for using this plan in Lyfta","days":[{"dayOfWeek":"Monday","splitName":"Upper A","focusMuscles":"Chest, Back","targetDurationMin":50,"exercises":[{"name":"Exercise","sets":3,"reps":"8-12","restSec":90,"progressionCue":"short cue","swapOption":"machine/DB swap"}]}]}',
     'GOALS:',
     JSON.stringify({
       split: goals.split || 'Upper / Lower',
       daysPerWeek: Number(goals.daysPerWeek) || 4,
-      equipment: goals.equipment || 'full gym',
+      equipment: goals.equipment || 'full gym (Nordic Wellness)',
       focus: goals.focus || 'balanced muscle building',
       notes: goals.notes || '',
     }),
@@ -278,6 +280,7 @@ export async function buildWorkoutRoutine(env, context, goals = {}) {
       readiness: context.health?.readiness || null,
       sleepAvg7Min: context.health?.sleepAvg7 ? Math.round(context.health.sleepAvg7 / 60) : null,
       recentWorkouts: (context.workouts?.recent || []).slice(0, 8),
+      upcomingSchedule: (context.workouts?.lyftaSchedule || []).slice(0, 5),
     }),
   ].join('\n');
 
@@ -292,7 +295,7 @@ export async function buildWorkoutRoutine(env, context, goals = {}) {
     generatedAt: new Date().toISOString(),
     goal: String(res.data.goal || `${goals.split || 'Upper / Lower'} hypertrophy`),
     recoveryNote: String(res.data.recoveryNote || ''),
-    fitAiTip: String(res.data.fitAiTip || 'Copy each day into Fit AI as a Custom Routine; finished sessions sync back via Health Connect.'),
+    syncTip: String(res.data.syncTip || 'Pushed straight to Lyfta when LYFTA_API_KEY is configured, synced to Galaxy Watch & Health Connect.'),
     days: res.data.days.slice(0, 7).map(d => ({
       dayOfWeek: String(d.dayOfWeek || 'Day'),
       splitName: String(d.splitName || 'Workout'),

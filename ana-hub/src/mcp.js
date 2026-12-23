@@ -16,6 +16,13 @@ import {
 } from './connectors.js';
 import { MODES, getMode, setMode } from './scenes.js';
 import { buildDailyPlan, buildWorkoutRoutine } from './planner.js';
+import {
+  getLyftaWorkouts,
+  getLyftaSchedule,
+  searchLyftaExercises,
+  getLyftaExerciseProgress,
+  pushRoutineToLyfta,
+} from './lyfta.js';
 
 export const MCP_SERVER_INFO = {
   name: 'ana-companion-hub',
@@ -27,7 +34,7 @@ export const MCP_PROTOCOL_VERSION = '2025-03-26';
 export const MCP_TOOLS = [
   {
     name: 'ana_get_context',
-    description: 'Read today\'s unified ANA context: sleep/HR readiness, calendar events, TickTick tasks, recent Fit AI/Health Connect workouts, workout plan, social radar due check-ins, active mode, and email briefing summary.',
+    description: 'Read today\'s unified ANA context: sleep/HR readiness, calendar events, TickTick tasks, recent Lyfta / Health Connect workouts, workout plan, social radar due check-ins, active mode, and email briefing summary.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
@@ -59,16 +66,73 @@ export const MCP_TOOLS = [
   },
   {
     name: 'ana_build_workout_routine',
-    description: 'Build a personalized weekly bodybuilding/hypertrophy routine adapted to sleep/readiness and recent Fit AI workouts (synced via Health Connect). Optionally saves it to the Google Sheet WorkoutPlan tab.',
+    description: 'Build a personalized weekly bodybuilding/hypertrophy routine adapted to sleep/readiness and recent Lyfta workouts. Saves to the Google Sheet WorkoutPlan tab and pushes directly into Lyfta when LYFTA_API_KEY is configured.',
     inputSchema: {
       type: 'object',
       properties: {
         split: { type: 'string', description: 'Split style, e.g. Upper / Lower, Push Pull Legs, Full Body.' },
         daysPerWeek: { type: 'number', description: 'Training days per week (2 to 6).' },
-        equipment: { type: 'string', description: 'Available equipment (e.g. full gym, dumbbells at home).' },
+        equipment: { type: 'string', description: 'Available equipment (e.g. full gym (Nordic Wellness), dumbbells at home).' },
         focus: { type: 'string', description: 'Primary physique/strength focus.' },
         notes: { type: 'string', description: 'Injuries, time limits, or preferences.' },
         saveToSheet: { type: 'boolean', description: 'Save the generated plan to the ANA Life Log Google Sheet (default true).' },
+        pushToLyfta: { type: 'boolean', description: 'Push directly into Lyfta as a collection + templates when LYFTA_API_KEY is set (default true).' },
+        collectionId: { type: 'number', description: 'Optional existing Lyfta collectionId to append templates to.' },
+        collectionTitle: { type: 'string', description: 'Optional title when creating a new Lyfta collection.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'ana_lyfta_search_exercises',
+    description: 'Search Lyfta\'s official exercise catalog by name (useful before pushing a custom routine).',
+    inputSchema: {
+      type: 'object',
+      required: ['search'],
+      properties: {
+        search: { type: 'string', description: 'Exercise name or keyword, e.g. bench press, lat pulldown.' },
+        limit: { type: 'number', description: 'Max results (default 5, max 50).' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'ana_lyfta_progress',
+    description: 'Get best-set and estimated 1RM progression from Lyfta for a specific exercise_id over N days.',
+    inputSchema: {
+      type: 'object',
+      required: ['exercise_id'],
+      properties: {
+        exercise_id: { type: 'number', description: 'Lyfta exercise catalog ID.' },
+        duration: { type: 'number', description: 'Lookback window in days (default 90).' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'ana_lyfta_push_routine',
+    description: 'Push a structured workout routine (collection + day templates) directly into Lyfta. Automatically resolves exercise names against Lyfta\'s catalog.',
+    inputSchema: {
+      type: 'object',
+      required: ['days'],
+      properties: {
+        goal: { type: 'string', description: 'Optional program goal/name.' },
+        recoveryNote: { type: 'string', description: 'Optional note saved on the collection and templates.' },
+        collectionId: { type: 'number', description: 'Optional existing Lyfta collectionId.' },
+        collectionTitle: { type: 'string', description: 'Optional title for a new Lyfta collection.' },
+        days: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['splitName', 'exercises'],
+            properties: {
+              dayOfWeek: { type: 'string' },
+              splitName: { type: 'string' },
+              focusMuscles: { type: 'string' },
+              exercises: { type: 'array', items: { type: 'object' } },
+            },
+          },
+        },
       },
       additionalProperties: false,
     },
@@ -85,7 +149,7 @@ export const MCP_TOOLS = [
         durationMin: { type: 'number' },
         muscleGroup: { type: 'string' },
         rpe: { type: 'number', description: 'Optional perceived exertion 1-10.' },
-        source: { type: 'string', description: 'e.g. fit-ai, manual, samsung-health.' },
+        source: { type: 'string', description: 'e.g. lyfta, manual, samsung-health.' },
         notes: { type: 'string' },
         exercises: { type: 'array', items: { type: 'object' } },
       },
@@ -197,7 +261,13 @@ export const MCP_RESOURCES = [
   {
     uri: 'ana://workout/plan',
     name: 'Workout Plan',
-    description: 'Saved weekly hypertrophy/bodybuilding plan and recent Fit AI workouts.',
+    description: 'Saved weekly hypertrophy/bodybuilding plan and recent workouts.',
+    mimeType: 'application/json',
+  },
+  {
+    uri: 'ana://lyfta/workouts',
+    name: 'Lyfta Workouts & Schedule',
+    description: 'Recent detailed Lyfta workouts (sets, reps, kg, RIR) and upcoming scheduled workouts.',
     mimeType: 'application/json',
   },
   {
@@ -228,8 +298,23 @@ async function runTool(env, name, args = {}) {
         });
         routine.sheetSaved = Boolean(saved.ok);
       }
+      if (args.pushToLyfta !== false && env.LYFTA_API_KEY) {
+        routine.lyfta = await pushRoutineToLyfta(env, routine, {
+          collectionId: args.collectionId,
+          collectionTitle: args.collectionTitle,
+        });
+      }
       return routine;
     }
+    case 'ana_lyfta_search_exercises':
+      return searchLyftaExercises(env, args.search, args.limit);
+    case 'ana_lyfta_progress':
+      return getLyftaExerciseProgress(env, args.exercise_id, args.duration);
+    case 'ana_lyfta_push_routine':
+      return pushRoutineToLyfta(env, args, {
+        collectionId: args.collectionId,
+        collectionTitle: args.collectionTitle,
+      });
     case 'ana_log_workout':
       return postLifeLog(env, 'logWorkout', args);
     case 'ana_social_checkin':
@@ -270,6 +355,13 @@ async function readResource(env, uri) {
   if (uri === 'ana://workout/plan') {
     const snap = await getLifeLogSnapshot(env, 'snapshot');
     return { plan: snap.workoutPlan || [], recentWorkouts: snap.workoutsRecent || [] };
+  }
+  if (uri === 'ana://lyfta/workouts') {
+    const [w, s] = await Promise.allSettled([getLyftaWorkouts(env, 10), getLyftaSchedule(env)]);
+    return {
+      workouts: w.status === 'fulfilled' ? w.value : { error: String(w.reason?.message || w.reason) },
+      schedule: s.status === 'fulfilled' ? s.value : { error: String(s.reason?.message || s.reason) },
+    };
   }
   if (uri === 'ana://social/radar') {
     return getLifeLogSnapshot(env, 'social');

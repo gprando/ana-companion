@@ -431,7 +431,7 @@
         <div id="ai-plan-body" class="cp-meta">Connect ANA Hub in <a href="setup.html#hub" style="color:var(--accent2)">setup</a> to generate a balanced AI day plan across productivity, body, self-care, and social life.</div>
       </div>
       <div id="cp-body" class="cp-pane" hidden>
-        <div id="body-social-body" class="cp-meta">Connect ANA Hub in <a href="setup.html#hub" style="color:var(--accent2)">setup</a> for Fit AI routine building and Social Radar nudges.</div>
+        <div id="body-social-body" class="cp-meta">Connect ANA Hub in <a href="setup.html#hub" style="color:var(--accent2)">setup</a> for Lyfta AI routine push and Social Radar nudges.</div>
       </div>
     </div>
 
@@ -1285,8 +1285,9 @@ async function loadHealth() {
       ? `<span class="readiness-pill ${esc(d.readiness.level || '')}" title="${esc(d.readiness.reason || '')}">${esc(d.readiness.score)} · ${esc(d.readiness.level)}</span>`
       : '';
     const lastW = (d.workouts && d.workouts[0]) || null;
+    const srcTag = lastW?.source === 'lyfta' ? ' · Lyfta' : (lastW?.source === 'fit-ai' ? ' · Fit AI' : '');
     const workoutRow = lastW
-      ? `<div class="hs-row"><span>🏋️ Last workout</span><span><b>${esc(lastW.title || 'Workout')}</b><span class="hs-note">${esc(lastW.durationMin ? lastW.durationMin + 'm' : '')}${lastW.source === 'fit-ai' ? ' · Fit AI' : ''}</span></span></div>`
+      ? `<div class="hs-row"><span>🏋️ Last workout</span><span><b>${esc(lastW.title || 'Workout')}</b><span class="hs-note">${esc(lastW.durationMin ? lastW.durationMin + 'm' : '')}${srcTag}</span></span></div>`
       : '';
     el.innerHTML = `${sleepHtml}
       <div class="hs-rows">
@@ -1381,23 +1382,24 @@ async function loadAiPlan() {
 async function loadBodyAndSocial() {
   const el = document.getElementById('body-social-body');
   if (!window.ANA_HUB || !ANA_HUB.ready()) return;
-  el.innerHTML = '<div class="loading">Loading Fit AI workouts &amp; Social Radar…</div>';
+  el.innerHTML = '<div class="loading">Loading Lyfta workouts &amp; Social Radar…</div>';
   try {
     const [wRes, sRes] = await Promise.allSettled([ANA_HUB.getWorkoutRoutine(), ANA_HUB.getSocial()]);
-    const wData = wRes.status === 'fulfilled' ? wRes.value : { plan: [], recent: [] };
+    const wData = wRes.status === 'fulfilled' ? wRes.value : { plan: [], recent: [], lyftaConfigured: false };
     const sData = sRes.status === 'fulfilled' ? sRes.value : { socialDue: [] };
     const recent = (wData.recent || []).slice(0, 3);
     const planDays = (wData.plan || []).slice(0, 4);
     const due = (sData.socialDue || [])[0] || null;
+    const btnLabel = wData.lyftaConfigured ? '✨ Build & Push to Lyfta' : '✨ Build AI Routine';
 
     el.innerHTML = `
-      <div style="font-size:.78rem;font-weight:600;margin-bottom:.3rem;">🏋️ Workout Plan &amp; Fit AI</div>
+      <div style="font-size:.78rem;font-weight:600;margin-bottom:.3rem;">🏋️ Lyfta &amp; Workout Plan</div>
       ${planDays.length
         ? planDays.map(d => `<div class="cp-workout-day"><b>${esc(d.dayOfWeek)}</b> · ${esc(d.splitName)} <span class="cp-meta">(${esc(d.targetDurationMin || 45)}m)</span></div>`).join('')
-        : '<div class="cp-meta" style="margin-bottom:.4rem;">No routine saved yet. Tap below to build one tailored to your recovery &amp; Fit AI history.</div>'}
-      ${recent.length ? `<div class="cp-meta" style="margin:.35rem 0;">Recent: ${recent.map(r => esc(r.title || r.type) + (r.durationMin ? ' (' + r.durationMin + 'm)' : '')).join(' · ')}</div>` : ''}
+        : '<div class="cp-meta" style="margin-bottom:.4rem;">No routine saved yet. Tap below to build one tailored to your recovery &amp; Lyfta history.</div>'}
+      ${recent.length ? `<div class="cp-meta" style="margin:.35rem 0;">Recent: ${recent.map(r => esc(r.title || r.type) + (r.durationMin ? ' (' + r.durationMin + 'm)' : '') + (r.source === 'lyfta' ? ' · Lyfta' : '')).join(' · ')}</div>` : ''}
       <div class="cp-row">
-        <button type="button" class="cp-btn" id="cp-build-routine">✨ Build AI Routine</button>
+        <button type="button" class="cp-btn" id="cp-build-routine">${btnLabel}</button>
       </div>
       <div class="cp-meta" id="cp-routine-msg" style="margin-top:.3rem;"></div>
       <div class="cp-social-box">
@@ -1411,11 +1413,13 @@ async function loadBodyAndSocial() {
     document.getElementById('cp-build-routine')?.addEventListener('click', async e => {
       const btn = e.target; btn.disabled = true; btn.textContent = 'Building…';
       try {
-        const r = await ANA_HUB.buildWorkoutRoutine({ split: 'Upper / Lower', daysPerWeek: 4, equipment: 'full gym' });
-        document.getElementById('cp-routine-msg').textContent = `Built ${r.days?.length || 0}-day routine${r.sheetSaved ? ' & saved to Google Sheet' : ''}. Copy into Fit AI Custom Routines!`;
+        const r = await ANA_HUB.buildWorkoutRoutine({ split: 'Upper / Lower', daysPerWeek: 4, equipment: 'full gym (Nordic Wellness)' });
+        const pushed = r.lyfta?.ok ? ` & pushed ${r.lyfta.createdTemplates?.length || 0} templates to Lyfta!` : '';
+        const saved = r.sheetSaved ? ' & saved to Sheet' : '';
+        document.getElementById('cp-routine-msg').textContent = `Built ${r.days?.length || 0}-day routine${saved}${pushed}`;
         setTimeout(loadBodyAndSocial, 1200);
       } catch (err) {
-        btn.disabled = false; btn.textContent = '✨ Build AI Routine';
+        btn.disabled = false; btn.textContent = btnLabel;
         document.getElementById('cp-routine-msg').textContent = 'Error: ' + err.message;
       }
     });
