@@ -237,52 +237,6 @@
     .gm-addall { margin-top:.6rem; width:100%; padding:.4rem; border-radius:10px; border:1px dashed var(--text3);
                  background:transparent; color:var(--text2); font-size:.75rem; cursor:pointer; }
     .gm-addall:hover { border-color:var(--accent); color:var(--accent2); }
-    /* Compact mode bar & ANA Co-Pilot tabs (keeps 5-col TV grid unchanged) */
-    .mode-bar { display:flex; flex-wrap:wrap; gap:.35rem; margin-top:.45rem; }
-    .mode-chip {
-      font:inherit; font-size:.68rem; padding:.22rem .58rem; border-radius:999px;
-      border:1px solid var(--card-border); background:rgba(255,255,255,.04);
-      color:var(--text2); text-decoration:none; cursor:pointer;
-    }
-    .mode-chip:hover, .mode-chip.active { border-color:var(--accent); color:var(--text); background:rgba(124,106,247,.18); }
-    .copilot-tabs { display:flex; gap:.3rem; margin:-.2rem 0 .6rem; }
-    .cp-tab {
-      flex:1; font:inherit; font-size:.68rem; padding:.25rem .3rem; border-radius:8px;
-      border:1px solid var(--card-border); background:var(--bg3); color:var(--text2); cursor:pointer;
-    }
-    .cp-tab.active { border-color:var(--accent); color:var(--text); background:rgba(124,106,247,.2); }
-    .cp-pane { overflow-y:auto; max-height:100%; }
-    .cp-block {
-      background:var(--bg3); border-radius:9px; padding:.4rem .55rem; margin-bottom:.4rem;
-      border-left:3px solid var(--accent); font-size:.78rem;
-    }
-    .cp-block[data-pillar="body"] { border-left-color:var(--green); }
-    .cp-block[data-pillar="self-care"] { border-left-color:var(--warm); }
-    .cp-block[data-pillar="social"] { border-left-color:var(--blue); }
-    .cp-block-head { display:flex; justify-content:space-between; align-items:center; gap:.3rem; font-size:.68rem; color:var(--text3); }
-    .cp-pillar { text-transform:uppercase; letter-spacing:.8px; font-size:.58rem; }
-    .cp-btn {
-      font:inherit; font-size:.7rem; padding:.28rem .55rem; border-radius:8px; cursor:pointer;
-      border:1px solid var(--card-border); background:rgba(124,106,247,.15); color:var(--text);
-    }
-    .cp-btn:hover { background:rgba(124,106,247,.28); }
-    .cp-btn.done { background:var(--green); border-color:var(--green); color:#0a0a0f; }
-    .cp-row { display:flex; gap:.4rem; flex-wrap:wrap; margin-top:.45rem; }
-    .cp-meta { font-size:.72rem; color:var(--text3); line-height:1.4; }
-    .readiness-pill {
-      display:inline-block; padding:.1rem .45rem; border-radius:999px; font-size:.65rem; font-weight:600;
-      margin-left:.35rem; background:rgba(124,106,247,.18); color:var(--accent2);
-    }
-    .readiness-pill.high { background:rgba(52,211,153,.18); color:var(--green); }
-    .readiness-pill.recover { background:rgba(245,158,107,.2); color:var(--warm); }
-    .gm-draft {
-      margin-left:.25rem; width:1.4rem; height:1.4rem; border-radius:50%; border:1px solid var(--text3);
-      background:transparent; color:var(--text2); cursor:pointer; font-size:.72rem; line-height:1;
-    }
-    .gm-draft:hover { border-color:var(--accent); color:var(--accent2); }
-    .gm-draft.done { background:var(--green); border-color:var(--green); color:#0a0a0f; }
-    .cp-workout-day { background:var(--bg3); border-radius:9px; padding:.45rem .55rem; margin-bottom:.4rem; font-size:.75rem; }
-    .cp-social-box { background:rgba(96,165,250,.1); border:1px solid rgba(96,165,250,.3); border-radius:10px; padding:.5rem .6rem; margin-top:.55rem; font-size:.76rem; }
   </style>
   <link rel="stylesheet" href="app.css">
 </head>
@@ -302,13 +256,6 @@
         <span class="hq-author" id="quote-author">— ANA</span>
       </div>
       <div class="date-line" id="date-line">Loading date…</div>
-      <nav class="mode-bar" aria-label="ANA Modes">
-        <button type="button" class="mode-chip active" data-mode="wake">🌅 Wake</button>
-        <a class="mode-chip" href="focus.html">🧠 Focus</a>
-        <button type="button" class="mode-chip" data-mode="gym">🏋️ Gym</button>
-        <button type="button" class="mode-chip" data-mode="decompress">🌿 Decompress</button>
-        <a class="mode-chip" href="evening.html">🌙 Wind Down</a>
-      </nav>
     </div>
     <div class="header-right">
       <div class="clock" id="clock">05:30</div>
@@ -417,22 +364,9 @@
       <div class="sp-msg" id="sp-msg"></div>
     </div>
 
-    <div class="card grow" id="gmail-card" style="display:flex;flex-direction:column;">
-      <div class="card-title">ANA Co-Pilot <span class="habit-summary" id="gmail-meta" title="Refresh briefing"></span></div>
-      <div class="copilot-tabs" role="tablist">
-        <button type="button" class="cp-tab active" data-cp="email">📧 Email</button>
-        <button type="button" class="cp-tab" data-cp="plan">📅 AI Plan</button>
-        <button type="button" class="cp-tab" data-cp="body">🏋️ Body &amp; Social</button>
-      </div>
-      <div id="cp-email" class="cp-pane">
-        <div id="gmail-briefing" class="gm-body"><div class="loading">Loading your morning briefing…</div></div>
-      </div>
-      <div id="cp-plan" class="cp-pane" hidden>
-        <div id="ai-plan-body" class="cp-meta">Connect ANA Hub in <a href="setup.html#hub" style="color:var(--accent2)">setup</a> to generate a balanced AI day plan across productivity, body, self-care, and social life.</div>
-      </div>
-      <div id="cp-body" class="cp-pane" hidden>
-        <div id="body-social-body" class="cp-meta">Connect ANA Hub in <a href="setup.html#hub" style="color:var(--accent2)">setup</a> for Lyfta AI routine push and Social Radar nudges.</div>
-      </div>
+    <div class="card grow" id="gmail-card">
+      <div class="card-title">Email briefing <span class="habit-summary" id="gmail-meta"></span></div>
+      <div id="gmail-briefing" class="gm-body"><div class="loading">Loading your morning briefing…</div></div>
     </div>
 
   </section>
@@ -445,8 +379,6 @@
 <script src="lights.js"></script>
 <script src="deltaco.js"></script>
 <script src="calendar.js"></script>
-<script src="ticktick.js"></script>
-<script src="hub.js"></script>
 <script>
 /* ══════════════════════════════════════════════
    TV / GITHUB PAGES: load tokens from localStorage
@@ -608,10 +540,8 @@ async function loadGmailBriefing(force) {
       const pr = String(it.priority || 'low').toLowerCase();
       const key = gmKey(it);
       const added = gmAdded()[key];
-      const canDraft = window.ANA_HUB && ANA_HUB.ready() && it.threadId;
       return `<li class="gm-item gm-${['high','medium','low'].includes(pr) ? pr : 'low'}">
         <div class="gm-top"><span class="gm-sender">${esc(it.sender)}</span><span class="gm-pr">${esc(pr)}</span>
-          ${canDraft ? `<button class="gm-draft" data-key="${esc(key)}" title="Create Gmail draft reply (never sends)">✎</button>` : ''}
           <button class="gm-add ${added ? 'done' : ''}" data-key="${esc(key)}" title="Add to TickTick Inbox">${added ? '✓' : '+'}</button></div>
         <div class="gm-action">${esc(it.action)}</div>
         ${it.subject ? `<div class="gm-subject">${esc(it.subject)}</div>` : ''}
@@ -622,22 +552,6 @@ async function loadGmailBriefing(force) {
       ${(data.items || []).length ? '<button class="gm-addall" id="gm-addall">+ Add all to TickTick</button>' : ''}`;
     GM_ITEMS = Object.fromEntries((data.items || []).map(it => [gmKey(it), it]));
     el.querySelectorAll('.gm-add:not(.done)').forEach(b => b.addEventListener('click', () => gmAddTask(b)));
-    el.querySelectorAll('.gm-draft').forEach(b => b.addEventListener('click', async () => {
-      const it = GM_ITEMS[b.dataset.key];
-      if (!it || b.classList.contains('done')) return;
-      b.textContent = '…';
-      try {
-        await ANA_HUB.draftEmail({
-          threadId: it.threadId,
-          subject: it.subject ? 'Re: ' + it.subject : 'Re: Follow-up',
-          body: `Hi ${it.sender || ''},\n\nThanks for reaching out regarding "${it.subject || 'this'}". Next step on my side: ${it.action || 'will follow up shortly'}.\n\nBest,\nGabi`,
-        });
-        b.textContent = '✓'; b.classList.add('done');
-        b.title = 'Draft saved in Gmail (not sent)';
-      } catch (e) {
-        console.warn(e); b.textContent = '!'; b.title = e.message;
-      }
-    }));
     document.getElementById('gm-addall')?.addEventListener('click', async e => {
       e.target.disabled = true;
       for (const b of el.querySelectorAll('.gm-add:not(.done)')) await gmAddTask(b);
@@ -1281,20 +1195,11 @@ async function loadHealth() {
     const bars = wk.map((w, i) => `<div class="${i === wk.length - 1 ? 'today' : ''}" title="${hsNum(w.steps)}">
         <span style="height:${((w.steps || 0) / max * 100).toFixed(0)}%"></span>
         <em>${new Date(w.date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'narrow' })}</em></div>`).join('');
-    const rBadge = d.readiness
-      ? `<span class="readiness-pill ${esc(d.readiness.level || '')}" title="${esc(d.readiness.reason || '')}">${esc(d.readiness.score)} · ${esc(d.readiness.level)}</span>`
-      : '';
-    const lastW = (d.workouts && d.workouts[0]) || null;
-    const srcTag = lastW?.source === 'lyfta' ? ' · Lyfta' : (lastW?.source === 'fit-ai' ? ' · Fit AI' : '');
-    const workoutRow = lastW
-      ? `<div class="hs-row"><span>🏋️ Last workout</span><span><b>${esc(lastW.title || 'Workout')}</b><span class="hs-note">${esc(lastW.durationMin ? lastW.durationMin + 'm' : '')}${srcTag}</span></span></div>`
-      : '';
     el.innerHTML = `${sleepHtml}
       <div class="hs-rows">
-        <div class="hs-row"><span>❤️ Resting HR</span><span>${rhr}${rBadge}</span></div>
+        <div class="hs-row"><span>❤️ Resting HR</span><span>${rhr}</span></div>
         <div class="hs-row"><span>🚶 Steps yesterday</span><span><b>${hsNum(d.steps.yesterday)}</b></span></div>
         <div class="hs-row"><span>👟 Today so far</span><span><b>${hsNum(d.steps.today)}</b></span></div>
-        ${workoutRow}
       </div>
       <div class="hs-week">${bars}</div>`;
     const ago = Math.round((Date.now() - new Date(d.updatedAt).getTime()) / 60000);
@@ -1307,136 +1212,6 @@ async function loadHealth() {
 document.getElementById('health-meta').addEventListener('click', () => loadHealth());
 loadHealth();
 setInterval(loadHealth, 15 * 60 * 1000);
-
-/* ══════════════════════════════════════════════
-   MODE BAR + ANA CO-PILOT (AI Plan, Fit AI Routine, Social Radar)
-══════════════════════════════════════════════ */
-let LAST_AI_PLAN = null;
-document.querySelectorAll('.mode-bar button[data-mode]').forEach(btn => {
-  btn.addEventListener('click', async () => {
-    const mode = btn.dataset.mode;
-    document.querySelectorAll('.mode-bar .mode-chip').forEach(c => c.classList.remove('active'));
-    btn.classList.add('active');
-    if (window.ANA_HUB && ANA_HUB.ready()) {
-      try { await ANA_HUB.setMode(mode, true); } catch (e) { console.warn('Mode switch:', e); }
-    }
-  });
-});
-
-document.querySelectorAll('.cp-tab').forEach(tab => {
-  tab.addEventListener('click', () => {
-    const target = tab.dataset.cp;
-    document.querySelectorAll('.cp-tab').forEach(t => t.classList.toggle('active', t === tab));
-    ['email', 'plan', 'body'].forEach(id => {
-      const pane = document.getElementById('cp-' + id);
-      if (pane) pane.hidden = id !== target;
-    });
-    if (target === 'plan' && !LAST_AI_PLAN && window.ANA_HUB && ANA_HUB.ready()) loadAiPlan();
-    if (target === 'body' && window.ANA_HUB && ANA_HUB.ready()) loadBodyAndSocial();
-  });
-});
-
-async function loadAiPlan() {
-  const el = document.getElementById('ai-plan-body');
-  if (!window.ANA_HUB || !ANA_HUB.ready()) return;
-  el.innerHTML = '<div class="loading">Building your balanced day plan…</div>';
-  try {
-    const plan = await ANA_HUB.getDailyPlan();
-    LAST_AI_PLAN = plan;
-    const fmt = iso => String(iso || '').slice(11, 16) || '';
-    const blocksHtml = (plan.blocks || []).map((b, i) => `
-      <div class="cp-block" data-pillar="${esc(b.pillar || 'productivity')}">
-        <div class="cp-block-head">
-          <span>${esc(fmt(b.start))}–${esc(fmt(b.end))}</span>
-          <span class="cp-pillar">${esc(b.pillar || '')}</span>
-        </div>
-        <div><b>${esc(b.title)}</b></div>
-        ${b.reason ? `<div class="cp-meta">${esc(b.reason)}</div>` : ''}
-      </div>
-    `).join('');
-    el.innerHTML = `
-      <div class="gm-summary">${esc(plan.anchor || 'Steady focus today.')}</div>
-      ${plan.readinessAdvice ? `<div class="cp-meta" style="margin-bottom:.5rem;">${esc(plan.readinessAdvice)}</div>` : ''}
-      ${blocksHtml}
-      <div class="cp-row">
-        <button type="button" class="cp-btn" id="cp-apply-plan">+ Apply to Calendar</button>
-        <button type="button" class="cp-btn" id="cp-refresh-plan">↻ Re-plan</button>
-      </div>
-      <div class="cp-meta" id="cp-plan-status" style="margin-top:.35rem;">${plan.source === 'fallback' ? 'Tip: add GEMINI_API_KEY on ana-hub for full AI planning.' : ''}</div>`;
-    document.getElementById('cp-refresh-plan')?.addEventListener('click', loadAiPlan);
-    document.getElementById('cp-apply-plan')?.addEventListener('click', async e => {
-      const btn = e.target; btn.disabled = true; btn.textContent = 'Adding…';
-      try {
-        await ANA_HUB.applyPlan(plan.blocks || []);
-        btn.textContent = '✓ Added to Calendar'; btn.classList.add('done');
-      } catch (err) {
-        btn.disabled = false; btn.textContent = '+ Apply to Calendar';
-        document.getElementById('cp-plan-status').textContent = 'Error: ' + err.message;
-      }
-    });
-  } catch (e) {
-    el.innerHTML = `<div class="cp-meta">Couldn't load AI plan: ${esc(e.message)}</div>`;
-  }
-}
-
-async function loadBodyAndSocial() {
-  const el = document.getElementById('body-social-body');
-  if (!window.ANA_HUB || !ANA_HUB.ready()) return;
-  el.innerHTML = '<div class="loading">Loading Lyfta workouts &amp; Social Radar…</div>';
-  try {
-    const [wRes, sRes] = await Promise.allSettled([ANA_HUB.getWorkoutRoutine(), ANA_HUB.getSocial()]);
-    const wData = wRes.status === 'fulfilled' ? wRes.value : { plan: [], recent: [], lyftaConfigured: false };
-    const sData = sRes.status === 'fulfilled' ? sRes.value : { socialDue: [] };
-    const recent = (wData.recent || []).slice(0, 3);
-    const planDays = (wData.plan || []).slice(0, 4);
-    const due = (sData.socialDue || [])[0] || null;
-    const btnLabel = wData.lyftaConfigured ? '✨ Build & Push to Lyfta' : '✨ Build AI Routine';
-
-    el.innerHTML = `
-      <div style="font-size:.78rem;font-weight:600;margin-bottom:.3rem;">🏋️ Lyfta &amp; Workout Plan</div>
-      ${planDays.length
-        ? planDays.map(d => `<div class="cp-workout-day"><b>${esc(d.dayOfWeek)}</b> · ${esc(d.splitName)} <span class="cp-meta">(${esc(d.targetDurationMin || 45)}m)</span></div>`).join('')
-        : '<div class="cp-meta" style="margin-bottom:.4rem;">No routine saved yet. Tap below to build one tailored to your recovery &amp; Lyfta history.</div>'}
-      ${recent.length ? `<div class="cp-meta" style="margin:.35rem 0;">Recent: ${recent.map(r => esc(r.title || r.type) + (r.durationMin ? ' (' + r.durationMin + 'm)' : '') + (r.source === 'lyfta' ? ' · Lyfta' : '')).join(' · ')}</div>` : ''}
-      <div class="cp-row">
-        <button type="button" class="cp-btn" id="cp-build-routine">${btnLabel}</button>
-      </div>
-      <div class="cp-meta" id="cp-routine-msg" style="margin-top:.3rem;"></div>
-      <div class="cp-social-box">
-        <div style="font-weight:600;margin-bottom:.25rem;">💬 Social Radar</div>
-        ${due
-          ? `<div>${esc(due.name)}${due.daysSince !== null ? ` · <span class="cp-meta">${esc(due.daysSince)}d ago</span>` : ''}</div>
-             <div class="cp-row"><button type="button" class="cp-btn" id="cp-social-done" data-name="${esc(due.name)}">✓ Checked in</button></div>`
-          : '<div class="cp-meta">All caught up! Add friends in your ANA Life Log sheet to get gentle nudges.</div>'}
-      </div>`;
-
-    document.getElementById('cp-build-routine')?.addEventListener('click', async e => {
-      const btn = e.target; btn.disabled = true; btn.textContent = 'Building…';
-      try {
-        const r = await ANA_HUB.buildWorkoutRoutine({ split: 'Upper / Lower', daysPerWeek: 4, equipment: 'full gym (Nordic Wellness)' });
-        const pushed = r.lyfta?.ok ? ` & pushed ${r.lyfta.createdTemplates?.length || 0} templates to Lyfta!` : '';
-        const saved = r.sheetSaved ? ' & saved to Sheet' : '';
-        document.getElementById('cp-routine-msg').textContent = `Built ${r.days?.length || 0}-day routine${saved}${pushed}`;
-        setTimeout(loadBodyAndSocial, 1200);
-      } catch (err) {
-        btn.disabled = false; btn.textContent = btnLabel;
-        document.getElementById('cp-routine-msg').textContent = 'Error: ' + err.message;
-      }
-    });
-
-    document.getElementById('cp-social-done')?.addEventListener('click', async e => {
-      const btn = e.target; btn.disabled = true;
-      try {
-        await ANA_HUB.logSocialCheckin({ name: btn.dataset.name });
-        btn.textContent = '✓ Logged'; btn.classList.add('done');
-      } catch (err) {
-        btn.disabled = false; btn.textContent = 'Retry';
-      }
-    });
-  } catch (e) {
-    el.innerHTML = `<div class="cp-meta">Couldn't load Body &amp; Social: ${esc(e.message)}</div>`;
-  }
-}
 
 </script>
 <script src="routine.js"></script>
