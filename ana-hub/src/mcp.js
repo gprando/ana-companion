@@ -15,7 +15,7 @@ import {
   controlTuya,
 } from './connectors.js';
 import { MODES, getMode, setMode } from './scenes.js';
-import { buildDailyPlan, buildWorkoutRoutine } from './planner.js';
+import { buildDailyPlan, buildWorkoutRoutine, organizeHandwrittenNotes } from './planner.js';
 import {
   getLyftaWorkouts,
   getLyftaSchedule,
@@ -233,6 +233,19 @@ export const MCP_TOOLS = [
     },
   },
   {
+    name: 'ana_organize_notes',
+    description: 'Transcribe and organize messy typed or handwritten notes (base64 image) into clear, pillar-tagged tasks with 2-minute starter steps and suggested time slots.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        text: { type: 'string', description: 'Optional typed or Boox keyboard brain-dump notes.' },
+        imageBase64: { type: 'string', description: 'Optional base64 PNG/JPEG/WebP image of handwritten notes (data URL prefix allowed).' },
+        mimeType: { type: 'string', description: 'Optional image MIME type (default image/png).' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'ana_control_lights',
     description: 'List or control Govee and Deltaco (Tuya) lamps directly.',
     inputSchema: {
@@ -323,6 +336,14 @@ async function runTool(env, name, args = {}) {
       return postLifeLog(env, 'logSelfCare', args);
     case 'ana_add_task':
       return addTickTickTask(env, args);
+    case 'ana_organize_notes': {
+      const ctx = await getUnifiedContext(env, getMode);
+      return organizeHandwrittenNotes(env, ctx, {
+        imageBase64: args.imageBase64,
+        mimeType: args.mimeType,
+        text: args.text,
+      });
+    }
     case 'ana_draft_email':
       return createEmailDraft(env, args);
     case 'ana_set_mode':
