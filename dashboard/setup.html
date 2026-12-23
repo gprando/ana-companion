@@ -196,23 +196,11 @@
   </div>
 
   <div class="card" id="calendar">
-    <h2>📅 ANA assistant (Google Calendar + Claude)</h2>
-    <small style="color:var(--muted);display:block;margin-bottom:8px">Shows your calendar without a Google sign-in that expires, and lets Claude break tasks into steps. Your Claude API key stays in the script. Steps: <a href="https://github.com/gprando/ana-companion/blob/main/apps-script/README.md#ana-assistant-calendar-and-claude" target="_blank" rel="noopener" style="color:var(--accent)">apps-script/README.md</a>.</small>
-    <div class="field">
-      <label for="assistantUrl">Assistant Apps Script web app URL (/exec)</label>
-      <input type="text" id="assistantUrl" placeholder="https://script.google.com/macros/s/.../exec">
-    </div>
-    <div class="field">
-      <label for="assistantToken">Assistant token (same as ASSISTANT_TOKEN in Script Properties)</label>
-      <input type="password" id="assistantToken" placeholder="long random string">
-    </div>
-    <button class="btn secondary" type="button" onclick="testCalendar()">Save and test the calendar</button>
+    <h2>📅 Google Calendar</h2>
+    <small style="color:var(--muted);display:block;margin-bottom:8px">Your Email briefing script can read the calendar too, with no sign-in that expires. Update it once: <a href="https://github.com/gprando/ana-companion/blob/main/apps-script/README.md#calendar" target="_blank" rel="noopener" style="color:var(--accent)">steps</a>. Then test it here.</small>
+    <button class="btn secondary" type="button" onclick="testCalendar()">Test the calendar</button>
     <div class="status" id="calendarStatus"></div>
-  </div>
-
-  <div class="card">
-    <h2>Google Calendar, older sign-in</h2>
-    <small style="color:var(--muted);display:block;margin-bottom:8px">Not needed when the ANA assistant above is connected. While your Google Cloud app is in "Testing", Google ends this refresh token after 7 days.</small>
+    <small style="color:var(--muted);display:block;margin:20px 0 8px">Older sign-in, not needed when the test above works. While your Google Cloud app is in "Testing", Google ends this refresh token after 7 days.</small>
     <div class="field">
       <label>Client ID</label>
       <input type="text" id="googleClientId" placeholder="...apps.googleusercontent.com">
@@ -392,8 +380,6 @@
 
 <script>
 const KEYS = {
-  assistantUrl:       'ana_assistant_url',
-  assistantToken:     'ana_assistant_token',
   googleClientId:     'ana_google_clientId',
   googleClientSecret: 'ana_google_clientSecret',
   googleRefreshToken: 'ana_google_refreshToken',
@@ -418,8 +404,6 @@ const KEYS = {
 
 function loadCurrent() {
   const checks = [
-    { label: 'ANA assistant URL',     key: 'ana_assistant_url' },
-    { label: 'ANA assistant token',   key: 'ana_assistant_token' },
     { label: 'Google Client ID',      key: 'ana_google_clientId' },
     { label: 'Google Client Secret',  key: 'ana_google_clientSecret' },
     { label: 'Google Refresh Token',  key: 'ana_google_refreshToken' },
@@ -465,8 +449,6 @@ function loadCurrent() {
 
 function saveTokens() {
   const fields = {
-    assistantUrl:       document.getElementById('assistantUrl').value.trim(),
-    assistantToken:     document.getElementById('assistantToken').value.trim(),
     googleClientId:     document.getElementById('googleClientId').value.trim(),
     googleClientSecret: document.getElementById('googleClientSecret').value.trim(),
     googleRefreshToken: document.getElementById('googleRefreshToken').value.trim(),
@@ -501,12 +483,6 @@ function saveTokens() {
     st.textContent = 'Health: paste the Web app URL that ends in /exec (Deploy › New deployment › Web app).';
     return;
   }
-  if (fields.assistantUrl && !/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(fields.assistantUrl.split('?')[0])) {
-    const st = document.getElementById('saveStatus');
-    st.className = 'status error';
-    st.textContent = 'ANA assistant: paste the Web app URL that ends in /exec (Deploy › New deployment › Web app).';
-    return false;
-  }
   if (fields.googleClientId || fields.googleClientSecret || fields.googleRefreshToken)
     localStorage.removeItem('ana_google_accessToken');   // it belongs to the old sign-in
   let saved = 0;
@@ -532,14 +508,13 @@ function saveTokens() {
 }
 
 async function testCalendar() {
-  if (saveTokens() === false) return xferMsg('calendarStatus', false, 'The URL must end in /exec.');
-  if (!ANA_CAL.assistantReady()) return xferMsg('calendarStatus', false, 'Fill in both the URL and the token first.');
+  if (!ANA_CAL.scriptReady()) return xferMsg('calendarStatus', false, 'Save the Email briefing URL and token below first.');
   xferMsg('calendarStatus', true, 'Testing…');
   const from = new Date(), to = new Date(); to.setDate(to.getDate() + 7);
   try {
-    const d = await ANA_CAL.assistant('calendar', { from: from.toISOString(), to: to.toISOString(), calendars: ANA_CAL.CALENDARS });
-    if (d.errors.length) xferMsg('calendarStatus', false, `Connected, but ${d.errors[0]}.`);
-    else xferMsg('calendarStatus', true, `✓ Calendar connected: ${d.events.length} event(s) in the next 7 days.`);
+    const { events, problem } = await ANA_CAL.viaScript(from, to);
+    if (problem) xferMsg('calendarStatus', false, `Connected, but ${problem}.`);
+    else xferMsg('calendarStatus', true, `✓ Calendar connected: ${events.length} event(s) in the next 7 days.`);
   } catch (e) { xferMsg('calendarStatus', false, `Not working yet: ${e.message}.`); }
 }
 
@@ -621,7 +596,6 @@ async function connectSpotify() {
 const XFER_SKIP = new Set([
   'ana_setup_auth', 'ana_google_accessToken', 'ana_govee_devices', 'ana_gmail_added', 'ana_sunrise_last',
   'ana_spotify_accessToken', 'ana_spotify_refreshToken', 'ana_spotify_pkce', 'ana_spotify_scopes', 'ana_view',
-  'ana_note',
   'ana_routine', 'ana_routine_last', 'ana_routine_skip',   // the routine runs on one screen only
 ]);
 const b64u = bytes => { let s = ''; bytes.forEach(b => s += String.fromCharCode(b)); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); };

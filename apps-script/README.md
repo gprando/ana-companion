@@ -19,6 +19,18 @@ If Gemini is busy (503) or rate-limited (429), the script retries, then tries li
 
 After changing the code, use **Deploy › Manage deployments › Edit › New version** so the same URL keeps working.
 
+## Calendar
+
+The same script can read your Google Calendar for the dashboard. It runs as you, so there is no sign-in that expires. The link and token on your devices stay the same.
+
+1. Open your `ANA Gmail briefing` project at <https://script.google.com>. Replace the code with the current [`gmail-briefing.gs`](gmail-briefing.gs) and save.
+2. **Project Settings**: check that the time zone is Stockholm.
+3. In the editor choose `testCalendar` → **Run**, and allow the calendar permission. The log shows how many events it found.
+4. **Deploy › Manage deployments › Edit › New version › Deploy**.
+5. `setup.html` → **Google Calendar** → **Test the calendar**.
+
+The script must belong to the Google account that has your calendar. Anyone who has both the link and the token can read your calendar events as well as the briefing.
+
 ---
 
 # Health summary from Samsung Health (Apps Script)
@@ -57,24 +69,3 @@ Apps Script answers POSTs with a redirect, and HC Webhook follows it with anothe
 4. In HC Webhook change the webhook URL to `https://ana-health.<your-name>.workers.dev/?token=YOUR_HEALTH_TOKEN`, then **Sync now**. The log should show 200.
 
 The dashboard keeps reading the Apps Script `/exec` link as before; only the phone uses the worker.
-
-## ANA assistant (calendar and Claude)
-
-[`ana-assistant.gs`](ana-assistant.gs) does two things for the dashboard:
-
-- **Calendar:** reads your Google Calendar as you. The older sign-in in `setup.html` stops after 7 days while the Google Cloud app is in "Testing"; this one does not.
-- **Break it down:** asks Claude to split a task into steps with minutes. The API key stays in Script Properties.
-
-1. <https://script.google.com> → **New project**, name it `ANA assistant`. Paste [`ana-assistant.gs`](ana-assistant.gs) and save. Use the Google account that has your calendar.
-2. **Project Settings**: set the time zone to Stockholm. Under **Script Properties** add:
-   - `ASSISTANT_TOKEN` = a long random text you make up
-   - `ANTHROPIC_API_KEY` = a key from <https://platform.claude.com> (only for "Break it down"; the calendar works without it). API use is paid separately from a Claude subscription, so add a little credit there and set a monthly spend limit.
-3. Back in the editor, choose the function `testSetup` and press **Run**. Allow the permissions. The log shows how many events it found.
-4. **Deploy → New deployment → Web app**: Execute as **Me**, Who has access **Anyone** → copy the URL that ends in `/exec`.
-5. `setup.html` → **ANA assistant** → paste the URL and the same token → **Save and test the calendar**.
-
-"Anyone" means the link can be called without a Google sign-in. Without the token it answers `unauthorized`. Anyone who has both can read your calendar events and use your Claude credit, up to `DAILY_LIMIT` breakdowns a day (40 unless you change it).
-
-Optional properties: `CLAUDE_MODEL` (default `claude-opus-5-6`; `claude-haiku-5-5` costs far less) and `DAILY_LIMIT`.
-
-After a change to the script: paste the new version, then **Deploy → Manage deployments → Edit → New version**.

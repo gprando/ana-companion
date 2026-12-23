@@ -3,6 +3,8 @@
  *
  * Returns JSON for the Wake Up dashboard:
  *   { summary, items: [{ priority, sender, subject, action }], count, generatedAt }
+ * and, with ?action=calendar&from=…&to=…&calendars=id,id, your Google Calendar events:
+ *   { events: [{ summary, start, end }], errors }
  *
  * Script Properties (Project Settings › Script Properties), never in git:
  *   GEMINI_API_KEY   your Gemini API key (https://aistudio.google.com/apikey)
@@ -23,6 +25,11 @@ function doGet(e) {
   const token = props.getProperty('DASHBOARD_TOKEN');
   if (!token || !e || !e.parameter || e.parameter.token !== token) {
     return json_({ error: 'unauthorized' });
+  }
+  if (e.parameter.action === 'calendar') {
+    let cal;
+    try { cal = readCalendar_(e.parameter); } catch (err) { cal = { error: String(err && err.message || err) }; }
+    return json_(cal);
   }
   const cache = CacheService.getScriptCache();
   if (e.parameter.refresh !== '1') {
@@ -45,6 +52,34 @@ function doGet(e) {
   const text = JSON.stringify(out);
   if (!out.error) cache.put('briefing', text, out.source === 'gemini' ? CACHE_SECONDS : 180);
   return ContentService.createTextOutput(text).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ── Calendar: runs as you, so no Google token can expire ── */
+function readCalendar_(p) {
+  const from = new Date(p.from), to = new Date(p.to);
+  if (isNaN(from) || isNaN(to) || to <= from || to - from > 45 * 864e5) return { error: 'bad date range' };
+  const events = [], errors = [];
+  String(p.calendars || '').split(',').filter(String).slice(0, 10).forEach(function (id) {
+    const cal = CalendarApp.getCalendarById(id);
+    if (!cal) { errors.push('one calendar was not found in the Google account that runs the script'); return; }
+    const day = function (d) { return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd'); };
+    cal.getEvents(from, to).forEach(function (ev) {
+      const allDay = ev.isAllDayEvent();
+      events.push({
+        summary: ev.getTitle(),
+        start: allDay ? { date: day(ev.getAllDayStartDate()) } : { dateTime: ev.getStartTime().toISOString() },
+        end: allDay ? { date: day(ev.getAllDayEndDate()) } : { dateTime: ev.getEndTime().toISOString() },
+      });
+    });
+  });
+  return { events: events, errors: errors };
+}
+
+/** Run once from the editor (▶ Run) so Google asks for permission to read your calendar. */
+function testCalendar() {
+  const now = new Date();
+  const n = CalendarApp.getDefaultCalendar().getEvents(now, new Date(now.getTime() + 7 * 864e5)).length;
+  console.log('Calendar works: ' + n + ' events in the next 7 days');
 }
 
 function buildBriefing_(props) {

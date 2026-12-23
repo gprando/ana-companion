@@ -1,8 +1,8 @@
-/* ANA Companion — Google Calendar reader, shared by wake-up.html, focus.html and capture.js
+/* ANA Companion — Google Calendar reader, shared by wake-up.html and focus.html
 
    Two ways in, tried in this order:
-   1. The ANA assistant Apps Script (apps-script/ana-assistant.gs). It runs as you, so nothing expires.
-      Keys: ana_assistant_url / ana_assistant_token
+   1. Your Email briefing Apps Script (apps-script/gmail-briefing.gs), which can also read the calendar.
+      It runs as you, so nothing expires. Keys: ana_gmail_script_url / ana_gmail_token
    2. The older Google client ID + secret + refresh token from setup.html. Google ends that token
       after 7 days while the Google Cloud app is in "Testing".
 
@@ -17,29 +17,28 @@
   ];
   const google = () => (typeof ANA_CONFIG !== 'undefined' && ANA_CONFIG.google) || {};
 
-  /* ── Assistant script (also used by capture.js) ── */
-  const assistantReady = () => !!(ls.getItem('ana_assistant_url') && ls.getItem('ana_assistant_token'));
+  /* ── Apps Script ── */
+  const scriptReady = () => !!(ls.getItem('ana_gmail_script_url') && ls.getItem('ana_gmail_token'));
 
-  async function assistant(action, params, timeoutMs) {
+  async function viaScript(from, to) {
     let raw;
     try {
-      // A plain-text body keeps this a "simple" request; Apps Script cannot answer a CORS preflight.
-      const res = await fetch(ls.getItem('ana_assistant_url'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ ...params, action, token: ls.getItem('ana_assistant_token') }),
-        signal: AbortSignal.timeout(timeoutMs || 30000),
+      const u = new URL(ls.getItem('ana_gmail_script_url'));
+      u.search = new URLSearchParams({
+        token: ls.getItem('ana_gmail_token'), action: 'calendar',
+        from: from.toISOString(), to: to.toISOString(), calendars: CALENDARS.join(','),
       });
-      raw = await res.text();
+      raw = await (await fetch(u, { signal: AbortSignal.timeout(30000) })).text();
     } catch (e) {
-      throw new Error(e.name === 'TimeoutError' ? 'the ANA assistant script took too long' : 'the ANA assistant script could not be reached');
+      throw new Error(e.name === 'TimeoutError' ? 'the Email briefing script took too long' : 'the Email briefing script could not be reached');
     }
     let d;
     try { d = JSON.parse(raw); }
-    catch { throw new Error('the ANA assistant script returned a web page (deploy it with access "Anyone" and use the /exec link)'); }
-    if (d.error === 'unauthorized') throw new Error('the assistant token does not match ASSISTANT_TOKEN in Script Properties');
+    catch { throw new Error('the Email briefing script is not allowed to read the calendar yet (run testCalendar in Apps Script)'); }
+    if (d.error === 'unauthorized') throw new Error('the Email briefing token does not match DASHBOARD_TOKEN');
     if (d.error) throw new Error(d.error);
-    return d;
+    if (!Array.isArray(d.events)) throw new Error('the Email briefing script needs its new version to read the calendar');
+    return { events: d.events, problem: (d.errors || [])[0] || '' };
   }
 
   /* ── Google sign-in with a refresh token ── */
@@ -98,11 +97,9 @@
   async function events(from, to) {
     const signIn = !!(google().accessToken || google().refreshToken);
     let problem = '';
-    if (assistantReady()) {
-      try {
-        const d = await assistant('calendar', { from: from.toISOString(), to: to.toISOString(), calendars: CALENDARS });
-        return { events: d.events || [], problem: (d.errors || [])[0] || '' };
-      } catch (e) { problem = e.message; }
+    if (scriptReady()) {
+      try { return await viaScript(from, to); }
+      catch (e) { problem = e.message; }
     }
     if (signIn) {
       const r = await viaSignIn(from, to);
@@ -122,5 +119,5 @@
   }
   const sort = list => list.sort((a, b) => allDay(b) - allDay(a) || start(a) - start(b));
 
-  window.ANA_CAL = { CALENDARS, events, start, end, allDay, onDay, sort, assistant, assistantReady };
+  window.ANA_CAL = { events, viaScript, scriptReady, start, end, allDay, onDay, sort };
 })();

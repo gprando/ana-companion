@@ -6,7 +6,7 @@
 const CACHE = 'ana-shell-v5';
 const SHELL = [
   'wake-up.html', 'focus.html', 'setup.html', 'style.css', 'app.css', 'app.js',
-  'config.default.js', 'lights.js', 'deltaco.js', 'routine.js', 'calendar.js', 'capture.js', 'manifest.webmanifest',
+  'config.default.js', 'lights.js', 'deltaco.js', 'routine.js', 'calendar.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png',
 ];
 
