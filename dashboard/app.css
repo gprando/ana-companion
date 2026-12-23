@@ -218,3 +218,7 @@ html.eink .rt-toggle.on { background: #000 !important; color: #fff !important; }
   .rt-banner { bottom: .8rem; }
   .rt-row > span:first-child { flex-basis: 100%; }
 }
+
+/* ── Calendar problem message (calendar.js) ── */
+.cal-problem { font-size: .85rem; line-height: 1.4; color: var(--warm, #f59e6b); margin-bottom: .6rem; }
+.cal-problem a { color: inherit; }

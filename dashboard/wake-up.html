@@ -55,7 +55,8 @@
     .hs-week div span { width:100%; background:rgba(124,106,247,.45); border-radius:4px 4px 0 0; min-height:2px; }
     .hs-week div.today span { background:var(--accent); }
     .hs-week div em { font-style:normal; font-size:.6rem; color:var(--text3); }
-    .week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .6rem; height: calc(100% - 2rem); }
+    .col-week .card { display: flex; flex-direction: column; }
+    .week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .6rem; flex: 1; min-height: 0; }
     .wk-day { background: var(--bg3); border-radius: 12px; padding: .6rem .6rem; overflow: hidden; display:flex; flex-direction:column; gap:.35rem; }
     .wk-day.today { outline: 2px solid var(--accent); background: rgba(124,106,247,.12); }
     .wk-day.past { opacity: .5; }
@@ -294,6 +295,7 @@
   <section class="col col-week">
     <div class="card grow">
       <div class="card-title">This week <span class="habit-summary" id="week-label"></span></div>
+      <div class="cal-problem" id="week-problem" hidden></div>
       <div class="week-grid" id="week-grid"></div>
     </div>
   </section>
@@ -376,6 +378,7 @@
 <script src="config.js" onerror=""></script>
 <script src="lights.js"></script>
 <script src="deltaco.js"></script>
+<script src="calendar.js"></script>
 <script>
 /* ══════════════════════════════════════════════
    TV / GITHUB PAGES: load tokens from localStorage
@@ -567,128 +570,8 @@ loadGmailBriefing();
 setInterval(loadGmailBriefing, 30 * 60 * 1000);
 
 /* ══════════════════════════════════════════════
-   GOOGLE CALENDAR — today's events
-   Calendars: Personal (profgabiprando@gmail.com)
-              Calendar / Outlook import (uvart9flrktnnp77...)
-   Requires: ANA_CONFIG.google.clientId, clientSecret, refreshToken
+   WEEK VIEW — Google Calendar, Monday → Sunday (reads through calendar.js)
 ══════════════════════════════════════════════ */
-const GCAL_IDS = [
-  'profgabiprando@gmail.com',
-  'uvart9flrktnnp77fh2k1lfns8rcm7nv@import.calendar.google.com'
-];
-
-async function googleRefreshToken() {
-  try {
-    const cfg = ANA_CONFIG.google;
-    const r = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id:     cfg.clientId,
-        client_secret: cfg.clientSecret,
-        refresh_token: cfg.refreshToken,
-        grant_type:    'refresh_token'
-      })
-    });
-    const data = await r.json();
-    if (data.access_token) {
-      ANA_CONFIG.google.accessToken = data.access_token;
-      if (window._persistGoogleToken) window._persistGoogleToken(data.access_token);
-      return true;
-    }
-  } catch { /* silent */ }
-  return false;
-}
-
-async function fetchCalendarEvents(calendarId, token) {
-  const now = new Date();
-  const todayStart = new Date(now); todayStart.setHours(0,0,0,0);
-  const todayEnd   = new Date(now); todayEnd.setHours(23,59,59,999);
-  const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`
-    + `?timeMin=${todayStart.toISOString()}&timeMax=${todayEnd.toISOString()}`
-    + `&singleEvents=true&orderBy=startTime&maxResults=10`;
-  const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-  if (r.status === 401) return null; // signal token expired
-  if (!r.ok) return [];
-  const data = await r.json();
-  return data.items ?? [];
-}
-
-async function loadNextEvent() {
-  const el = document.getElementById('next-event');
-  const cfg = typeof ANA_CONFIG !== 'undefined' ? ANA_CONFIG.google : null;
-  if (!cfg?.accessToken && !cfg?.refreshToken) {
-    el.innerHTML = `<span style="color:var(--text2);font-size:0.8rem;">🔑 Add Google tokens to config.js</span>`;
-    return;
-  }
-
-  // Ensure we have an access token
-  if (!cfg.accessToken && cfg.refreshToken) {
-    await googleRefreshToken();
-  }
-
-  try {
-    let allEvents = [];
-    for (const calId of GCAL_IDS) {
-      let events = await fetchCalendarEvents(calId, cfg.accessToken);
-      if (events === null) {
-        // 401 — try refresh once
-        const ok = await googleRefreshToken();
-        if (!ok) continue;
-        events = await fetchCalendarEvents(calId, cfg.accessToken) ?? [];
-      }
-      allEvents.push(...events);
-    }
-
-    // Sort by start time
-    allEvents.sort((a, b) => {
-      const ta = new Date(a.start?.dateTime ?? a.start?.date ?? 0).getTime();
-      const tb = new Date(b.start?.dateTime ?? b.start?.date ?? 0).getTime();
-      return ta - tb;
-    });
-
-    // Filter out already-finished events
-    const now = new Date();
-    const upcoming = allEvents.filter(ev => {
-      const end = new Date(ev.end?.dateTime ?? ev.end?.date ?? 0);
-      return end >= now;
-    });
-
-    if (!upcoming.length) {
-      el.innerHTML = `<span style="color:var(--green);font-size:0.8rem;">✓ No meetings today</span>`;
-      return;
-    }
-
-    el.innerHTML = upcoming.slice(0, 8).map(ev => {
-      const start = ev.start?.dateTime ?? ev.start?.date;
-      const isAllDay = !ev.start?.dateTime;
-      const time = isAllDay
-        ? 'All day'
-        : new Date(start).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-      const title = ev.summary || 'Event';
-      return `<div style="margin-bottom:8px;display:flex;gap:8px;align-items:flex-start;">
-        <span style="font-size:0.7rem;color:var(--accent);min-width:38px;padding-top:2px;">${time}</span>
-        <span style="font-size:0.82rem;font-weight:500;line-height:1.3;">${title}</span>
-      </div>`;
-    }).join('');
-
-  } catch(e) {
-    el.innerHTML = `<span style="color:var(--text3);font-size:0.75rem;">Calendar unavailable</span>`;
-  }
-}
-/* ══════════════════════════════════════════════
-   WEEK VIEW — Google Calendar, Monday → Sunday
-══════════════════════════════════════════════ */
-async function fetchRangeEvents(calendarId, token, from, to) {
-  const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`
-    + `?timeMin=${from.toISOString()}&timeMax=${to.toISOString()}`
-    + `&singleEvents=true&orderBy=startTime&maxResults=250`;
-  const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-  if (r.status === 401) return null;
-  if (!r.ok) return [];
-  return (await r.json()).items ?? [];
-}
-
 function renderWeekGrid(eventsByDay, monday) {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const grid = document.getElementById('week-grid');
@@ -697,9 +580,9 @@ function renderWeekGrid(eventsByDay, monday) {
     const isToday = d.getTime() === today.getTime();
     const evs = eventsByDay[i] || [];
     const items = evs.slice(0, 6).map(ev => {
-      const allDay = !ev.start?.dateTime;
-      const t = allDay ? 'All day'
-        : new Date(ev.start.dateTime).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+      const allDay = ANA_CAL.allDay(ev);
+      const t = allDay ? 'All day' : ANA_CAL.start(ev) < d ? 'Continues'
+        : ANA_CAL.start(ev).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
       return `<div class="wk-ev ${allDay ? 'allday' : ''}"><span class="wk-time">${t}</span><span class="wk-title">${esc(ev.summary || 'Event')}</span></div>`;
     }).join('') + (evs.length > 6 ? `<div class="wk-more">+${evs.length - 6} more</div>` : '');
     return `<div class="wk-day ${isToday ? 'today' : ''} ${d < today ? 'past' : ''}">
@@ -717,38 +600,15 @@ async function loadWeek() {
   const last = new Date(sundayEnd - 1);
   label.textContent = `${monday.getDate()} ${monday.toLocaleDateString('en-GB', { month: 'short' })} – ${last.getDate()} ${last.toLocaleDateString('en-GB', { month: 'short' })}`;
 
-  const cfg = typeof ANA_CONFIG !== 'undefined' ? ANA_CONFIG.google : null;
-  if (!cfg?.accessToken && !cfg?.refreshToken) {
-    renderWeekGrid({}, monday);
-    label.textContent += ' · 🔑 add Google tokens in setup.html';
-    return;
-  }
-  if (!cfg.accessToken && cfg.refreshToken) await googleRefreshToken();
-  try {
-    const all = [];
-    for (const calId of GCAL_IDS) {
-      let evs = await fetchRangeEvents(calId, cfg.accessToken, monday, sundayEnd);
-      if (evs === null) {
-        if (!(await googleRefreshToken())) continue;
-        evs = await fetchRangeEvents(calId, cfg.accessToken, monday, sundayEnd) ?? [];
-      }
-      all.push(...evs);
-    }
-    const byDay = {};
-    all.forEach(ev => {
-      const s = ev.start?.dateTime ?? (ev.start?.date + 'T00:00:00');
-      const idx = Math.floor((new Date(s) - monday) / 864e5);
-      if (idx >= 0 && idx < 7) (byDay[idx] ||= []).push(ev);
-    });
-    Object.values(byDay).forEach(list => list.sort((a, b) =>
-      (!a.start?.dateTime ? -1 : 0) - (!b.start?.dateTime ? -1 : 0) ||
-      new Date(a.start?.dateTime ?? a.start?.date) - new Date(b.start?.dateTime ?? b.start?.date)));
-    renderWeekGrid(byDay, monday);
-  } catch (e) {
-    console.warn(e);
-    renderWeekGrid({}, monday);
-    label.textContent += ' · calendar unavailable';
-  }
+  const { events, problem } = await ANA_CAL.events(monday, sundayEnd);
+  const byDay = [...Array(7)].map((_, i) => {
+    const d = new Date(monday); d.setDate(monday.getDate() + i);
+    return ANA_CAL.sort(events.filter(ev => ANA_CAL.onDay(ev, d)));
+  });
+  renderWeekGrid(byDay, monday);
+  const note = document.getElementById('week-problem');
+  note.hidden = !problem;
+  note.innerHTML = problem ? `⚠ Calendar: ${esc(problem)}. <a href="setup.html#calendar">Fix it in setup</a>` : '';
 }
 loadWeek();
 setInterval(loadWeek, 10 * 60 * 1000);

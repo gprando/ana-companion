@@ -19,6 +19,18 @@ If Gemini is busy (503) or rate-limited (429), the script retries, then tries li
 
 After changing the code, use **Deploy › Manage deployments › Edit › New version** so the same URL keeps working.
 
+## Calendar
+
+The same script can read your Google Calendar for the dashboard. It runs as you, so there is no sign-in that expires. The link and token on your devices stay the same.
+
+1. Open your `ANA Gmail briefing` project at <https://script.google.com>. Replace the code with the current [`gmail-briefing.gs`](gmail-briefing.gs) and save.
+2. **Project Settings**: check that the time zone is Stockholm.
+3. In the editor choose `testCalendar` → **Run**, and allow the calendar permission. The log shows how many events it found.
+4. **Deploy › Manage deployments › Edit › New version › Deploy**.
+5. `setup.html` → **Google Calendar** → **Test the calendar**.
+
+The script must belong to the Google account that has your calendar. Anyone who has both the link and the token can read your calendar events as well as the briefing.
+
 ---
 
 # Health summary from Samsung Health (Apps Script)

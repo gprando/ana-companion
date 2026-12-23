@@ -400,6 +400,7 @@
 <div class="ana-sig">ANA Companion · Focus</div>
 
 <script src="config.js"></script>
+<script src="calendar.js"></script>
 <script>
 /* ══════════════════════════════════════════════
    TV / GITHUB PAGES: load tokens from localStorage
@@ -680,87 +681,31 @@ loadTasks();
 /* ══════════════════════════════════════════════
    GOOGLE CALENDAR — full day view
 ══════════════════════════════════════════════ */
-const GCAL_IDS = [
-  'profgabiprando@gmail.com',
-  'uvart9flrktnnp77fh2k1lfns8rcm7nv@import.calendar.google.com'
-];
-
-async function googleRefreshToken() {
-  try {
-    const cfg = ANA_CONFIG.google;
-    const r = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: cfg.clientId, client_secret: cfg.clientSecret,
-        refresh_token: cfg.refreshToken, grant_type: 'refresh_token'
-      })
-    });
-    const d = await r.json();
-    if (d.access_token) { ANA_CONFIG.google.accessToken = d.access_token; if (window._persistGoogleToken) window._persistGoogleToken(d.access_token); return true; }
-  } catch { }
-  return false;
-}
-
-async function fetchCalendarEvents(calendarId, token) {
-  const now = new Date();
-  const start = new Date(now); start.setHours(0,0,0,0);
-  const end   = new Date(now); end.setHours(23,59,59,999);
-  const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`
-    + `?timeMin=${start.toISOString()}&timeMax=${end.toISOString()}`
-    + `&singleEvents=true&orderBy=startTime&maxResults=15`;
-  const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-  if (r.status === 401) return null;
-  if (!r.ok) return [];
-  return (await r.json()).items ?? [];
-}
-
 async function loadCalendar() {
   const el = document.getElementById('cal-events');
-  const cfg = typeof ANA_CONFIG !== 'undefined' ? ANA_CONFIG.google : null;
-  if (!cfg?.accessToken && !cfg?.refreshToken) {
-    el.innerHTML = `<div style="color:var(--text3);font-size:0.75rem;">🔑 Add Google tokens to config.js</div>`;
+  const from = new Date(); from.setHours(0, 0, 0, 0);
+  const to = new Date(from); to.setDate(from.getDate() + 1);
+  const { events, problem } = await ANA_CAL.events(from, to);
+  const allEvents = ANA_CAL.sort(events.filter(ev => ANA_CAL.onDay(ev, from)));
+  const safe = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const warning = problem ? `<div class="cal-problem">⚠ Calendar: ${safe(problem)}. <a href="setup.html#calendar">Fix it in setup</a></div>` : '';
+
+  if (!allEvents.length) {
+    el.innerHTML = warning || `<div style="color:var(--green);font-size:0.8rem;">✓ No meetings today — full focus mode!</div>`;
     return;
   }
-  if (!cfg.accessToken) await googleRefreshToken();
-  try {
-    let allEvents = [];
-    for (const calId of GCAL_IDS) {
-      let events = await fetchCalendarEvents(calId, cfg.accessToken);
-      if (events === null) {
-        const ok = await googleRefreshToken();
-        if (!ok) continue;
-        events = await fetchCalendarEvents(calId, cfg.accessToken) ?? [];
-      }
-      allEvents.push(...events);
-    }
-    // Sort by start
-    allEvents.sort((a, b) =>
-      new Date(a.start?.dateTime ?? a.start?.date ?? 0) -
-      new Date(b.start?.dateTime ?? b.start?.date ?? 0)
-    );
 
-    if (!allEvents.length) {
-      el.innerHTML = `<div style="color:var(--green);font-size:0.8rem;">✓ No meetings today — full focus mode!</div>`;
-      return;
-    }
-
-    const now = new Date();
-    el.innerHTML = allEvents.slice(0, 8).map(ev => {
-      const isAllDay = !ev.start?.dateTime;
-      const start = new Date(ev.start?.dateTime ?? ev.start?.date);
-      const end   = new Date(ev.end?.dateTime   ?? ev.end?.date);
-      const time  = isAllDay ? 'All day' : start.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-      const isCurrent = !isAllDay && start <= now && end >= now;
-      const isPast    = !isAllDay && end < now;
-      return `<div class="cal-event${isCurrent ? ' current' : isPast ? ' past' : ''}">
-        <div class="cal-time">${time}</div>
-        <div class="cal-title">${ev.summary || 'Event'}</div>
-      </div>`;
-    }).join('');
-  } catch {
-    el.innerHTML = `<div style="color:var(--text3);font-size:0.75rem;">Calendar unavailable</div>`;
-  }
+  const now = new Date();
+  el.innerHTML = warning + allEvents.slice(0, 8).map(ev => {
+    const isAllDay = ANA_CAL.allDay(ev), start = ANA_CAL.start(ev), end = ANA_CAL.end(ev);
+    const time = isAllDay ? 'All day' : start.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    const isCurrent = !isAllDay && start <= now && end >= now;
+    const isPast    = !isAllDay && end < now;
+    return `<div class="cal-event${isCurrent ? ' current' : isPast ? ' past' : ''}">
+      <div class="cal-time">${time}</div>
+      <div class="cal-title">${safe(ev.summary || 'Event')}</div>
+    </div>`;
+  }).join('');
 }
 loadCalendar();
 setInterval(loadCalendar, 5 * 60 * 1000);

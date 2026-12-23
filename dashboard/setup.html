@@ -172,6 +172,7 @@
 </style>
   <link rel="stylesheet" href="app.css">
   <script src="vendor/qrcode.js"></script>
+  <script src="calendar.js"></script>
 </head>
 <body>
 <div class="container">
@@ -194,8 +195,12 @@
     <div id="statusItems">Loading…</div>
   </div>
 
-  <div class="card">
-    <h2>Google Calendar <span class="badge">REQUIRED</span></h2>
+  <div class="card" id="calendar">
+    <h2>📅 Google Calendar</h2>
+    <small style="color:var(--muted);display:block;margin-bottom:8px">Your Email briefing script can read the calendar too, with no sign-in that expires. Update it once: <a href="https://github.com/gprando/ana-companion/blob/main/apps-script/README.md#calendar" target="_blank" rel="noopener" style="color:var(--accent)">steps</a>. Then test it here.</small>
+    <button class="btn secondary" type="button" onclick="testCalendar()">Test the calendar</button>
+    <div class="status" id="calendarStatus"></div>
+    <small style="color:var(--muted);display:block;margin:20px 0 8px">Older sign-in, not needed when the test above works. While your Google Cloud app is in "Testing", Google ends this refresh token after 7 days.</small>
     <div class="field">
       <label>Client ID</label>
       <input type="text" id="googleClientId" placeholder="...apps.googleusercontent.com">
@@ -478,6 +483,8 @@ function saveTokens() {
     st.textContent = 'Health: paste the Web app URL that ends in /exec (Deploy › New deployment › Web app).';
     return;
   }
+  if (fields.googleClientId || fields.googleClientSecret || fields.googleRefreshToken)
+    localStorage.removeItem('ana_google_accessToken');   // it belongs to the old sign-in
   let saved = 0;
   for (const [field, val] of Object.entries(fields)) {
     if (val) {
@@ -498,6 +505,17 @@ function saveTokens() {
     status.textContent = 'Nothing to save — paste at least one token first.';
   }
   loadCurrent();
+}
+
+async function testCalendar() {
+  if (!ANA_CAL.scriptReady()) return xferMsg('calendarStatus', false, 'Save the Email briefing URL and token below first.');
+  xferMsg('calendarStatus', true, 'Testing…');
+  const from = new Date(), to = new Date(); to.setDate(to.getDate() + 7);
+  try {
+    const { events, problem } = await ANA_CAL.viaScript(from, to);
+    if (problem) xferMsg('calendarStatus', false, `Connected, but ${problem}.`);
+    else xferMsg('calendarStatus', true, `✓ Calendar connected: ${events.length} event(s) in the next 7 days.`);
+  } catch (e) { xferMsg('calendarStatus', false, `Not working yet: ${e.message}.`); }
 }
 
 function clearTokens() {
