@@ -47,6 +47,7 @@
     logSocialCheckin: payload => call('/api/social/checkin', { method: 'POST', body: JSON.stringify(payload) }),
     upsertContact: payload => call('/api/social/contact', { method: 'POST', body: JSON.stringify(payload) }),
     logSelfCare: payload => call('/api/selfcare', { method: 'POST', body: JSON.stringify(payload) }),
+    organizeNotes: payload => call('/api/notes/organize', { method: 'POST', body: JSON.stringify(payload) }),
     draftEmail: payload => call('/api/email/draft', { method: 'POST', body: JSON.stringify(payload) }),
   };
 })();

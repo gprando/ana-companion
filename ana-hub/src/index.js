@@ -28,6 +28,7 @@
  *   GET  /api/mode             Get active ANA mode & list presets
  *   POST /api/mode             Switch mode & apply Govee/Deltaco lighting scene
  *   POST /api/tasks            Add task to TickTick Inbox
+ *   POST /api/notes/organize   Organize handwritten (image) or typed brain-dump notes via Gemini Vision
  *   POST /api/email/draft      Create a Gmail draft reply (never sends)
  *   GET  /api/lights           List Govee & Tuya/Deltaco lamps
  *   POST /api/lights           Control a Govee or Tuya/Deltaco lamp
@@ -55,7 +56,7 @@ import {
   pushRoutineToLyfta,
 } from './lyfta.js';
 import { MODES, getMode, setMode } from './scenes.js';
-import { buildDailyPlan, buildWorkoutRoutine } from './planner.js';
+import { buildDailyPlan, buildWorkoutRoutine, organizeHandwrittenNotes } from './planner.js';
 import { handleMcpRequest, MCP_SERVER_INFO, MCP_TOOLS, MCP_RESOURCES } from './mcp.js';
 
 function logEvent(method, path, status, startMs, extra = {}) {
@@ -303,6 +304,18 @@ export default {
         if (!body.title) return done(jsonResponse({ ok: false, error: 'title is required' }, 400, cors));
         const res = await addTickTickTask(env, body);
         return done(jsonResponse(res, res.ok === false ? 400 : 200, cors));
+      }
+
+      // ── REST API: Handwritten / Brain-Dump Notes Organizer (Gemini Vision) ──
+      if (path === '/api/notes/organize' && request.method === 'POST') {
+        const body = (await readJsonBody(request)) || {};
+        const ctx = await getUnifiedContext(env, getMode);
+        const res = await organizeHandwrittenNotes(env, ctx, {
+          imageBase64: body.imageBase64,
+          mimeType: body.mimeType,
+          text: body.text,
+        });
+        return done(jsonResponse(res, res.ok ? 200 : 400, cors));
       }
 
       if (path === '/api/email/draft' && request.method === 'POST') {

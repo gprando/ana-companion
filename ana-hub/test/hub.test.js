@@ -134,10 +134,11 @@ test('MCP initialize, tools/list, resources/list, and notifications work cleanly
     BASE_ENV
   );
   const toolsJson = await toolsRes.json();
-  assert.equal(toolsJson.result.tools.length, 14);
+  assert.equal(toolsJson.result.tools.length, 15);
   assert.ok(toolsJson.result.tools.some(t => t.name === 'ana_build_workout_routine'));
   assert.ok(toolsJson.result.tools.some(t => t.name === 'ana_lyfta_push_routine'));
   assert.ok(toolsJson.result.tools.some(t => t.name === 'ana_lyfta_progress'));
+  assert.ok(toolsJson.result.tools.some(t => t.name === 'ana_organize_notes'));
   assert.ok(toolsJson.result.tools.some(t => t.name === 'ana_draft_email'));
 
   const resList = await worker.fetch(
@@ -355,6 +356,95 @@ test('Lyfta REST read routes and routine push send exact legacy excercise_name a
     const progJson = await progRes.json();
     const progData = JSON.parse(progJson.result.content[0].text);
     assert.equal(progData.data[0].estimated_rm, '53');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('POST /api/notes/organize handles text fallback, empty input 400, and Gemini Vision inlineData', async () => {
+  // 1. Empty input returns 400
+  const emptyRes = await worker.fetch(
+    makeReq('/api/notes/organize', { method: 'POST', token: BASE_ENV.ANA_API_TOKEN, body: {} }),
+    BASE_ENV
+  );
+  assert.equal(emptyRes.status, 400);
+
+  // 2. Plain text fallback (no GEMINI_API_KEY)
+  const textRes = await worker.fetch(
+    makeReq('/api/notes/organize', {
+      method: 'POST',
+      token: BASE_ENV.ANA_API_TOKEN,
+      body: { text: '- Go to gym legs!\n* Call mom\n• Stretch and drink water\n1. Finish photonics draft' },
+    }),
+    BASE_ENV
+  );
+  assert.equal(textRes.status, 200);
+  const textData = await textRes.json();
+  assert.equal(textData.ok, true);
+  assert.equal(textData.source, 'fallback');
+  assert.equal(textData.tasks.length, 4);
+  assert.equal(textData.tasks[0].pillar, 'body');
+  assert.equal(textData.tasks[0].priority, 'high');
+  assert.equal(textData.tasks[1].pillar, 'social');
+  assert.equal(textData.tasks[2].pillar, 'self-care');
+  assert.equal(textData.tasks[3].pillar, 'productivity');
+
+  // 3. Image-only without GEMINI_API_KEY returns 400 with helpful message
+  const noKeyImgRes = await worker.fetch(
+    makeReq('/api/notes/organize', {
+      method: 'POST',
+      token: BASE_ENV.ANA_API_TOKEN,
+      body: { imageBase64: 'data:image/png;base64,iVBORw0KGgo=' },
+    }),
+    BASE_ENV
+  );
+  assert.equal(noKeyImgRes.status, 400);
+
+  // 4. Multimodal Gemini Vision request strips data URL prefix and sends inlineData
+  const origFetch = globalThis.fetch;
+  let geminiPayload = null;
+  globalThis.fetch = async (url, opts = {}) => {
+    if (String(url).includes('generativelanguage.googleapis.com')) {
+      geminiPayload = JSON.parse(opts.body);
+      return new Response(JSON.stringify({
+        candidates: [{
+          content: {
+            parts: [{
+              text: JSON.stringify({
+                transcription: 'Buy protein\nEmail Anna about lab',
+                summary: 'Two quick wins for today.',
+                tasks: [
+                  { title: 'Buy protein powder', firstStep: 'Add to shopping list', pillar: 'body', priority: 'low', estimateMin: 10, suggestedStart: null, suggestedEnd: null },
+                  { title: 'Email Anna about lab', firstStep: 'Open draft', pillar: 'productivity', priority: 'high', estimateMin: 15, suggestedStart: '2026-12-23T10:00:00', suggestedEnd: '2026-12-23T10:15:00' },
+                ],
+              }),
+            }],
+          },
+        }],
+      }), { status: 200 });
+    }
+    return new Response(JSON.stringify({}), { status: 200 });
+  };
+  try {
+    const imgRes = await worker.fetch(
+      makeReq('/api/notes/organize', {
+        method: 'POST',
+        token: BASE_ENV.ANA_API_TOKEN,
+        body: { imageBase64: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==' },
+      }),
+      { ...BASE_ENV, GEMINI_API_KEY: 'gem-test-key' }
+    );
+    assert.equal(imgRes.status, 200);
+    const imgData = await imgRes.json();
+    assert.equal(imgData.ok, true);
+    assert.equal(imgData.source, 'gemini');
+    assert.equal(imgData.tasks.length, 2);
+    assert.equal(imgData.tasks[1].suggestedStart, '2026-12-23T10:00:00');
+
+    const imgPart = geminiPayload.contents[0].parts.find(p => p.inlineData);
+    assert.ok(imgPart);
+    assert.equal(imgPart.inlineData.mimeType, 'image/png');
+    assert.equal(imgPart.inlineData.data, 'iVBORw0KGgoAAAANSUhEUg==');
   } finally {
     globalThis.fetch = origFetch;
   }

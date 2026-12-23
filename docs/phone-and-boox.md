@@ -30,3 +30,10 @@ which browsers never send to any server.
 | `?view=eink` | Black on white, no animations, Spotify progress hidden so the screen is not redrawn every second. Remembered per device; `?view=colour` or the **Colour view** button switches back. |
 
 Installed apps have no browser bar, so the header has **↻** (refresh) and the view switch.
+
+## 3. Handwritten To-Do Organizer (Boox E-ink only)
+When you open the dashboard in `?view=eink` (Boox), a high-contrast **✍️ Handwritten To-Do** card appears right under the header. It stays completely hidden on your TV, PC, and colour phone.
+
+- **✍️ Draw tab:** Write naturally with your Boox stylus (mixed English / Swedish / Portuguese is fine). Tick **Pen only** for palm rejection, use **↶ Undo** / **🗑 Clear**, then tap **✨ Organize with AI**. Your drawing is sent as a clean black-on-white PNG to Gemini Vision via `ana-hub` (`POST /api/notes/organize`), which transcribes your notes, ignores crossed-out lines, tags each task by pillar (`Work`, `Body`, `Self-Care`, `Social`), adds a 2-minute first step, and suggests a free calendar slot.
+- **⌨️ Text tab:** Works with the Boox built-in handwriting keyboard or typing. Works with `ana-hub` Gemini AI when connected, or falls back to local line-by-line sorting so you can send items straight to TickTick anytime.
+- **One-tap approval:** Nothing is added automatically — tap **+ TickTick** (or **+ Add all to TickTick**) and optional **📅 Block** per task.

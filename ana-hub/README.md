@@ -72,7 +72,7 @@ Your MCP endpoint is:
 }
 ```
 
-### Available MCP Tools (14)
+### Available MCP Tools (15)
 - `ana_get_context` — read sleep/HR readiness, calendar, tasks, email summary, Lyfta workouts/schedule, social radar, mode
 - `ana_plan_day` — generate balanced daily time-management plan (Productivity, Body, Self-Care, Social)
 - `ana_schedule_block` — add a time block to Google Calendar
@@ -84,6 +84,7 @@ Your MCP endpoint is:
 - `ana_social_checkin` — mark a friend/family check-in completed or add a contact
 - `ana_log_selfcare` — log evening mood, energy, and reflection
 - `ana_add_task` — add a task to TickTick Inbox
+- `ana_organize_notes` — transcribe & organize typed or handwritten (base64 image) brain-dump notes into pillar-tagged tasks
 - `ana_draft_email` — create a Gmail **draft** reply (never sends)
 - `ana_set_mode` — switch between `wake`, `focus`, `gym`, `decompress`, `wind-down`, `sleep` (+ lights)
 - `ana_control_lights` — list/control Govee and Deltaco (Tuya) lamps
@@ -94,11 +95,12 @@ Your MCP endpoint is:
 - `ana://lyfta/workouts`
 - `ana://social/radar`
 
-### Direct Lyfta REST Endpoints
+### Direct Lyfta & Notes REST Endpoints
 - `GET /api/lyfta/workouts` — recent detailed workouts + schedule + templates
 - `GET /api/lyfta/exercises?search=bench&limit=5` — catalog search
 - `GET /api/lyfta/progress?exercise_id=123&duration=90` — best-set & 1RM history
 - `POST /api/lyfta/push` — push a routine (`days[]`) directly to Lyfta
+- `POST /api/notes/organize` — organize Boox handwritten (`imageBase64`) or typed (`text`) notes via Gemini Vision
 
 ---
 
