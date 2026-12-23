@@ -1,0 +1,28 @@
+{
+  // ANA Hub — unified REST API + remote MCP server for ANA Companion
+  // Deploy: npx wrangler deploy (from ana-hub/)
+  "name": "ana-hub",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-23",
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  },
+  "vars": {
+    "ALLOWED_ORIGIN": "https://gprando.github.io",
+    "TIMEZONE": "Europe/Stockholm",
+    "GEMINI_MODEL": "gemini-3.8-flash"
+  }
+  // Optional: bind a KV namespace to persist active ANA mode across restarts
+  // "kv_namespaces": [
+  //   { "binding": "ANA_STATE", "id": "YOUR_KV_NAMESPACE_ID" }
+  // ]
+}

@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#0d0b09">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <script src="app.js"></script>
+  <title>ANA — Wind Down Mode</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    :root {
+      --bg: #0d0b09;
+      --bg2: #16120f;
+      --bg3: #211a15;
+      --accent: #f59e6b;
+      --accent2: #f8c099;
+      --card: rgba(245, 158, 107, 0.05);
+      --card-border: rgba(245, 158, 107, 0.14);
+    }
+    html { font-size: clamp(14px, 1.05vw, 22px); }
+    .dashboard.evening-grid {
+      grid-template-areas:
+        "header header header"
+        "closure tomorrow controls";
+      grid-template-rows: auto 1fr;
+      grid-template-columns: 1.15fr 1.1fr 0.9fr;
+      gap: 1.4rem;
+      padding: 2rem 2.4rem 2.6rem;
+    }
+    .ev-closure { grid-area: closure; display: flex; flex-direction: column; gap: 1rem; min-height: 0; }
+    .ev-tomorrow { grid-area: tomorrow; display: flex; flex-direction: column; gap: 1rem; min-height: 0; }
+    .ev-controls { grid-area: controls; display: flex; flex-direction: column; gap: 1rem; min-height: 0; }
+    .mode-bar { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .45rem; }
+    .mode-chip {
+      font: inherit; font-size: .68rem; padding: .22rem .6rem; border-radius: 999px;
+      border: 1px solid var(--card-border); background: rgba(255,255,255,.04);
+      color: var(--text2); text-decoration: none; cursor: pointer;
+    }
+    .mode-chip.active { border-color: var(--accent); color: var(--text); background: rgba(245,158,107,.2); }
+    .ev-section-label {
+      font-size: .68rem; letter-spacing: 1.5px; text-transform: uppercase;
+      color: var(--text3); margin: .7rem 0 .4rem;
+    }
+    .ev-pills { display: flex; gap: .4rem; flex-wrap: wrap; }
+    .ev-pill {
+      font: inherit; font-size: .78rem; padding: .35rem .7rem; border-radius: 999px;
+      border: 1px solid var(--card-border); background: var(--bg3); color: var(--text2); cursor: pointer;
+    }
+    .ev-pill.selected { background: var(--accent); border-color: var(--accent); color: #0d0b09; font-weight: 600; }
+    .ev-textarea {
+      width: 100%; min-height: 4.5rem; resize: vertical; border-radius: 12px;
+      border: 1px solid var(--card-border); background: var(--bg3); color: var(--text);
+      font: inherit; font-size: .85rem; padding: .6rem .75rem;
+    }
+    .ev-input-row { display: flex; gap: .4rem; margin-top: .5rem; }
+    .ev-input {
+      flex: 1; border-radius: 10px; border: 1px solid var(--card-border);
+      background: var(--bg3); color: var(--text); font: inherit; font-size: .82rem; padding: .45rem .65rem;
+    }
+    .ev-btn {
+      font: inherit; font-size: .82rem; padding: .55rem .9rem; border-radius: 12px; cursor: pointer;
+      border: 1px solid var(--accent); background: rgba(245,158,107,.18); color: var(--text); width: 100%;
+    }
+    .ev-btn:hover { background: rgba(245,158,107,.3); }
+    .ev-btn.quiet { border-color: var(--card-border); background: var(--bg3); color: var(--text2); }
+    .ev-btn.inline { width: auto; padding: .45rem .75rem; }
+    .ev-event {
+      display: flex; gap: .6rem; padding: .45rem .6rem; border-radius: 10px;
+      background: var(--bg3); margin-bottom: .4rem; font-size: .84rem;
+    }
+    .ev-time { color: var(--accent2); font-size: .76rem; min-width: 3.1rem; }
+    .ev-msg { font-size: .78rem; color: var(--text2); margin-top: .4rem; min-height: 1em; }
+    .ev-social-card {
+      background: rgba(96,165,250,.08); border: 1px solid rgba(96,165,250,.28);
+      border-radius: 12px; padding: .6rem .75rem; font-size: .82rem;
+    }
+    .ev-scene-stack { display: flex; flex-direction: column; gap: .55rem; }
+  </style>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<div class="dashboard evening-grid">
+
+  <header class="header">
+    <div class="header-left">
+      <div class="greeting">
+        Boa noite, <span class="name">Gabi</span> 🌙
+        <span class="mode-pill" style="border-color:rgba(245,158,107,.45);background:rgba(245,158,107,.15);color:var(--accent2);"><span class="dot" style="background:var(--accent);"></span>Wind Down</span>
+      </div>
+      <div class="date-line" id="date-line">Gentle evening closure</div>
+      <nav class="mode-bar" aria-label="ANA Modes">
+        <a class="mode-chip" href="wake-up.html">🌅 Wake</a>
+        <a class="mode-chip" href="focus.html">🧠 Focus</a>
+        <span class="mode-chip active">🌙 Wind Down</span>
+      </nav>
+    </div>
+    <div class="header-right">
+      <div class="clock" id="clock">20:30</div>
+      <div class="clock-sub">Stockholm</div>
+    </div>
+  </header>
+
+  <!-- ── LEFT: TODAY'S CLOSURE ── -->
+  <section class="ev-closure">
+    <div class="card" style="flex:1;overflow-y:auto;">
+      <div class="card-title">Today's closure</div>
+      <div id="ev-health-summary" class="ev-msg" style="margin:0 0 .6rem;">Loading today's summary…</div>
+
+      <div class="ev-section-label">How did today feel?</div>
+      <div class="ev-pills" id="mood-pills">
+        <button type="button" class="ev-pill" data-mood="calm">😌 Calm</button>
+        <button type="button" class="ev-pill" data-mood="proud">✨ Proud</button>
+        <button type="button" class="ev-pill" data-mood="steady">🙂 Steady</button>
+        <button type="button" class="ev-pill" data-mood="tired">😮‍💨 Tired</button>
+        <button type="button" class="ev-pill" data-mood="overwhelmed">🫂 Overwhelmed</button>
+      </div>
+
+      <div class="ev-section-label">Energy level (1–5)</div>
+      <div class="ev-pills" id="energy-pills">
+        <button type="button" class="ev-pill" data-energy="1">1</button>
+        <button type="button" class="ev-pill" data-energy="2">2</button>
+        <button type="button" class="ev-pill selected" data-energy="3">3</button>
+        <button type="button" class="ev-pill" data-energy="4">4</button>
+        <button type="button" class="ev-pill" data-energy="5">5</button>
+      </div>
+
+      <div class="ev-section-label">One small win or thought to park for tomorrow</div>
+      <textarea class="ev-textarea" id="ev-reflection" placeholder="Write one sentence to close the mental tab…"></textarea>
+      <div style="margin-top:.65rem;">
+        <button type="button" class="ev-btn" id="ev-save-btn">💾 Save reflection &amp; close the day</button>
+      </div>
+      <div class="ev-msg" id="ev-save-msg"></div>
+    </div>
+  </section>
+
+  <!-- ── CENTER: TOMORROW'S ANCHOR & SOCIAL RADAR ── -->
+  <section class="ev-tomorrow">
+    <div class="card" style="flex:1;overflow-y:auto;">
+      <div class="card-title">Tomorrow's anchor</div>
+      <div id="ev-cal-list"><div class="loading">Loading tomorrow's calendar…</div></div>
+
+      <div class="ev-section-label">Quick capture for tomorrow (TickTick)</div>
+      <div class="ev-input-row">
+        <input type="text" class="ev-input" id="ev-task-input" placeholder="e.g. Prep gym bag, reply to supervisor…">
+        <button type="button" class="ev-btn inline" id="ev-task-add">+ Add</button>
+      </div>
+      <div class="ev-msg" id="ev-task-msg"></div>
+
+      <div class="ev-section-label">Social Radar</div>
+      <div id="ev-social" class="ev-social-card">All calm tonight — connect ANA Hub to show gentle check-in nudges.</div>
+    </div>
+  </section>
+
+  <!-- ── RIGHT: WIND-DOWN CONTROLS ── -->
+  <section class="ev-controls">
+    <div class="card" style="flex:1;">
+      <div class="card-title">Environment &amp; rest</div>
+      <div class="ev-scene-stack">
+        <button type="button" class="ev-btn" id="btn-mode-winddown">🌙 Dim warm wind-down lights</button>
+        <button type="button" class="ev-btn quiet" id="btn-mode-decompress">🌿 Soft decompress glow</button>
+        <button type="button" class="ev-btn quiet" id="btn-mode-sleep">😴 Sleep mode (lights off)</button>
+      </div>
+      <div class="ev-msg" id="ev-scene-msg"></div>
+
+      <div class="ev-section-label" style="margin-top:1.4rem;">Gentle checklist</div>
+      <ul style="list-style:none;display:flex;flex-direction:column;gap:.45rem;font-size:.82rem;color:var(--text2);">
+        <li>💧 Glass of water by the bed</li>
+        <li>📱 Phone charging away from pillow</li>
+        <li>🏋️ Gym clothes ready for tomorrow</li>
+        <li>🌬️ 3 slow exhales before lights out</li>
+      </ul>
+    </div>
+  </section>
+
+</div>
+
+<div class="ana-sig">ANA Companion · Wind Down</div>
+
+<script src="config.default.js"></script>
+<script src="config.js" onerror=""></script>
+<script src="calendar.js"></script>
+<script src="ticktick.js"></script>
+<script src="hub.js"></script>
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent = now.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Stockholm' });
+  document.getElementById('date-line').textContent = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Stockholm' });
+}
+updateClock();
+setInterval(updateClock, 15000);
+
+/* ── Mood & Energy selection ── */
+let chosenMood = 'calm';
+let chosenEnergy = 3;
+document.querySelectorAll('#mood-pills .ev-pill').forEach(p => {
+  p.addEventListener('click', () => {
+    chosenMood = p.dataset.mood;
+    document.querySelectorAll('#mood-pills .ev-pill').forEach(x => x.classList.toggle('selected', x === p));
+  });
+});
+document.querySelector('#mood-pills .ev-pill')?.classList.add('selected');
+
+document.querySelectorAll('#energy-pills .ev-pill').forEach(p => {
+  p.addEventListener('click', () => {
+    chosenEnergy = Number(p.dataset.energy);
+    document.querySelectorAll('#energy-pills .ev-pill').forEach(x => x.classList.toggle('selected', x === p));
+  });
+});
+
+document.getElementById('ev-save-btn').addEventListener('click', async () => {
+  const msg = document.getElementById('ev-save-msg');
+  const reflection = document.getElementById('ev-reflection').value.trim();
+  const payload = { mode: 'wind-down', mood: chosenMood, energy: chosenEnergy, reflection, windDownDone: true };
+  // Always keep latest copy locally
+  localStorage.setItem('ana_last_reflection', JSON.stringify({ ...payload, savedAt: new Date().toISOString() }));
+  if (window.ANA_HUB && ANA_HUB.ready()) {
+    msg.textContent = 'Saving to ANA Life Log…';
+    try {
+      await ANA_HUB.logSelfCare(payload);
+      msg.textContent = '✓ Saved to your private Google Sheet. Sleep well.';
+    } catch (e) {
+      msg.textContent = 'Saved on this device (Hub error: ' + e.message + ').';
+    }
+  } else {
+    msg.textContent = '✓ Saved on this device. Connect ANA Hub in setup.html to archive in Google Sheets.';
+  }
+});
+
+/* ── Tomorrow's Calendar ── */
+async function loadTomorrow() {
+  const el = document.getElementById('ev-cal-list');
+  const tom = new Date(); tom.setHours(0, 0, 0, 0); tom.setDate(tom.getDate() + 1);
+  const end = new Date(tom); end.setDate(end.getDate() + 1);
+  try {
+    const { events, problem } = await ANA_CAL.events(tom, end);
+    const list = ANA_CAL.sort(events.filter(ev => ANA_CAL.onDay(ev, tom)));
+    if (problem && !list.length) { el.innerHTML = `<div class="ev-msg">${esc(problem)}</div>`; return; }
+    if (!list.length) { el.innerHTML = '<div class="ev-msg">Clear calendar tomorrow. Room to breathe. 🌿</div>'; return; }
+    el.innerHTML = list.slice(0, 7).map(ev => {
+      const t = ANA_CAL.allDay(ev) ? 'All day' : ANA_CAL.start(ev).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
+      return `<div class="ev-event"><span class="ev-time">${esc(t)}</span><span>${esc(ev.summary || 'Event')}</span></div>`;
+    }).join('');
+  } catch (e) {
+    el.innerHTML = `<div class="ev-msg">${esc(e.message)}</div>`;
+  }
+}
+loadTomorrow();
+
+/* ── Quick task capture for tomorrow ── */
+document.getElementById('ev-task-add').addEventListener('click', async () => {
+  const input = document.getElementById('ev-task-input');
+  const msg = document.getElementById('ev-task-msg');
+  const title = input.value.trim();
+  if (!title) return;
+  if (!window.ANA_TT || !ANA_TT.token()) { msg.textContent = 'Connect TickTick in setup.html first.'; return; }
+  try {
+    await ANA_TT.addTask({ title, tags: ['tomorrow'] });
+    input.value = '';
+    msg.textContent = '✓ Parked in TickTick Inbox — you can let it go now.';
+  } catch (e) {
+    msg.textContent = 'Error: ' + e.message;
+  }
+});
+
+/* ── Hub summary & Social Radar ── */
+async function loadEveningHub() {
+  const hEl = document.getElementById('ev-health-summary');
+  const sEl = document.getElementById('ev-social');
+  if (!window.ANA_HUB || !ANA_HUB.ready()) {
+    hEl.textContent = 'Connect ANA Hub in setup.html for workout & sleep recap.';
+    return;
+  }
+  try {
+    const ctx = await ANA_HUB.getContext();
+    const parts = [];
+    if (ctx.health?.steps?.today != null) parts.push(`👟 ${ctx.health.steps.today.toLocaleString('sv-SE')} steps`);
+    if (ctx.workouts?.recent?.[0]) parts.push(`🏋️ ${ctx.workouts.recent[0].title || 'Workout'}`);
+    if (ctx.health?.readiness) parts.push(`Readiness ${ctx.health.readiness.score}`);
+    hEl.textContent = parts.length ? parts.join(' · ') : 'Synced with ANA Hub — ready to wind down.';
+
+    const due = ctx.social?.due?.[0];
+    if (due) {
+      sEl.innerHTML = `<b>${esc(due.name)}</b>${due.daysSince !== null ? ` · ${esc(due.daysSince)}d since last chat` : ''}<div style="margin-top:.45rem;"><button type="button" class="ev-btn inline" id="ev-social-ok">✓ Checked in</button></div>`;
+      document.getElementById('ev-social-ok').addEventListener('click', async e => {
+        e.target.disabled = true;
+        await ANA_HUB.logSocialCheckin({ name: due.name });
+        e.target.textContent = '✓ Logged';
+      });
+    } else {
+      sEl.textContent = 'All caught up on your Social Radar. 🌿';
+    }
+  } catch (e) {
+    hEl.textContent = 'Hub unavailable: ' + e.message;
+  }
+}
+loadEveningHub();
+
+/* ── Scene buttons ── */
+async function applyEveningScene(mode, label) {
+  const msg = document.getElementById('ev-scene-msg');
+  if (!window.ANA_HUB || !ANA_HUB.ready()) {
+    msg.textContent = 'Connect ANA Hub in setup.html to trigger room lights from here.';
+    return;
+  }
+  msg.textContent = `Switching to ${label}…`;
+  try {
+    await ANA_HUB.setMode(mode, true);
+    msg.textContent = `✓ ${label} active.`;
+  } catch (e) {
+    msg.textContent = 'Could not switch scene: ' + e.message;
+  }
+}
+document.getElementById('btn-mode-winddown').addEventListener('click', () => applyEveningScene('wind-down', 'Wind Down'));
+document.getElementById('btn-mode-decompress').addEventListener('click', () => applyEveningScene('decompress', 'Decompress'));
+document.getElementById('btn-mode-sleep').addEventListener('click', () => applyEveningScene('sleep', 'Sleep'));
+</script>
+</body>
+</html>

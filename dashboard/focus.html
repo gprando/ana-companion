@@ -286,6 +286,11 @@
         <span class="mode-pill focus"><span class="dot"></span>Focus</span>
       </div>
       <div class="date-line" id="date-line">Loading…</div>
+      <nav class="mode-bar" aria-label="ANA Modes" style="display:flex;gap:.35rem;margin-top:.4rem;">
+        <a class="mode-chip" href="wake-up.html" style="font-size:.68rem;padding:.2rem .55rem;border-radius:999px;border:1px solid var(--card-border);color:var(--text2);text-decoration:none;">🌅 Wake</a>
+        <span class="mode-chip active" style="font-size:.68rem;padding:.2rem .55rem;border-radius:999px;border:1px solid var(--blue);color:var(--text);">🧠 Focus</span>
+        <a class="mode-chip" href="evening.html" style="font-size:.68rem;padding:.2rem .55rem;border-radius:999px;border:1px solid var(--card-border);color:var(--text2);text-decoration:none;">🌙 Wind Down</a>
+      </nav>
     </div>
     <div class="header-right">
       <div class="clock" id="clock">08:30</div>
@@ -368,6 +373,9 @@
       <button class="dur-pill" onclick="setDur(5,'break')" id="dur-5">5 min break</button>
       <button class="dur-pill" onclick="setDur(15,'long-break')" id="dur-15">15 min break</button>
     </div>
+    <div style="margin-top:8px;text-align:center;">
+      <button class="dur-pill" id="btn-block-cal" type="button" onclick="blockFocusOnCalendar()" style="border-color:var(--blue);color:var(--text);">📅 Block 50m on Calendar</button>
+    </div>
   </main>
 
   <!-- ── BOTTOM CENTER: SPOTIFY ── -->
@@ -399,8 +407,11 @@
 
 <div class="ana-sig">ANA Companion · Focus</div>
 
-<script src="config.js"></script>
+<script src="config.default.js"></script>
+<script src="config.js" onerror=""></script>
 <script src="calendar.js"></script>
+<script src="ticktick.js"></script>
+<script src="hub.js"></script>
 <script>
 /* ══════════════════════════════════════════════
    TV / GITHUB PAGES: load tokens from localStorage
@@ -599,43 +610,29 @@ if ('Notification' in window && Notification.permission === 'default') {
 renderPomo();
 
 /* ══════════════════════════════════════════════
-   TASKS — TickTick
+   TASKS — TickTick (via shared ticktick.js → api.ticktick.com/open/v1)
 ══════════════════════════════════════════════ */
 async function loadTasks() {
   const list = document.getElementById('task-list');
-  if (typeof ANA_CONFIG === 'undefined' || !ANA_CONFIG.ticktick?.accessToken) {
+  if (!window.ANA_TT || !ANA_TT.token()) {
     showTaskPlaceholder(list); return;
   }
   try {
-    const projR = await fetch('https://ticktick.com/open/v1/project', {
-      headers: { Authorization: `Bearer ${ANA_CONFIG.ticktick.accessToken}` }
-    });
-    if (!projR.ok) throw new Error('API error');
-    const projects = await projR.json();
-    const allTasks = [];
-    for (const proj of projects.slice(0, 10)) {
-      try {
-        const tr = await fetch(`https://ticktick.com/open/v1/project/${proj.id}/data`, {
-          headers: { Authorization: `Bearer ${ANA_CONFIG.ticktick.accessToken}` }
-        });
-        if (!tr.ok) continue;
-        const pd = await tr.json();
-        (pd.tasks || []).forEach(t => allTasks.push({...t, projectName: proj.name}));
-      } catch { continue; }
-    }
+    const allTasks = await ANA_TT.allTasks(10);
     const tasks = allTasks.filter(t => t.status === 0 || t.status == null);
     if (!tasks.length) {
       list.innerHTML = `<li class="task-item"><div class="task-text">No tasks — enjoy the day 🎉</div></li>`;
       return;
     }
+    const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     tasks.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
     const topTasks = tasks.slice(0, 8);
     list.innerHTML = topTasks.map((t, i) => `
-      <li class="task-item ${i === 0 ? 'priority' : ''}" data-id="${t.id}" data-project="${t.projectId}" style="cursor:pointer">
-        <div class="task-check" id="check-${t.id}"></div>
+      <li class="task-item ${i === 0 ? 'priority' : ''}" data-id="${esc(t.id)}" data-project="${esc(t.projectId)}" style="cursor:pointer">
+        <div class="task-check" id="check-${esc(t.id)}"></div>
         <div>
-          <div class="task-text" id="text-${t.id}">${t.title}</div>
-          ${t.projectName ? `<div class="task-meta">${t.projectName}</div>` : ''}
+          <div class="task-text" id="text-${esc(t.id)}">${esc(t.title)}</div>
+          ${t.projectName ? `<div class="task-meta">${esc(t.projectName)}</div>` : ''}
         </div>
         ${i === 0 ? `<span class="priority-badge">★ main</span>` : ''}
       </li>
@@ -652,16 +649,43 @@ async function loadTasks() {
         text.style.textDecoration = 'line-through';
         text.style.opacity = '0.4';
         try {
-          await fetch(`https://ticktick.com/open/v1/project/${projectId}/task/${taskId}/complete`, {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${ANA_CONFIG.ticktick.accessToken}` }
-          });
+          await ANA_TT.completeTask(projectId, taskId);
         } catch { /* silent */ }
         setTimeout(() => { li.style.transition = 'opacity 0.5s'; li.style.opacity = '0'; }, 900);
         setTimeout(() => { li.remove(); }, 1400);
       });
     });
   } catch { showTaskPlaceholder(list); }
+}
+
+async function blockFocusOnCalendar() {
+  const btn = document.getElementById('btn-block-cal');
+  if (!window.ANA_HUB || !ANA_HUB.ready()) {
+    btn.textContent = 'Connect ANA Hub in setup first';
+    setTimeout(() => { btn.textContent = '📅 Block 50m on Calendar'; }, 2500);
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = 'Blocking…';
+  try {
+    const start = new Date();
+    const end = new Date(start.getTime() + 50 * 60000);
+    const mainTask = document.querySelector('#task-list .task-item.priority .task-text')?.textContent || 'Deep work';
+    await ANA_HUB.applyPlan([{
+      title: `Focus: ${mainTask}`,
+      start: start.toISOString(),
+      end: end.toISOString(),
+      pillar: 'productivity',
+      reason: 'Blocked from ANA Focus Mode',
+    }]);
+    btn.textContent = '✓ Blocked 50m';
+    loadCalendar();
+  } catch (e) {
+    btn.textContent = 'Error — retry';
+    console.warn(e);
+  } finally {
+    setTimeout(() => { btn.disabled = false; btn.textContent = '📅 Block 50m on Calendar'; }, 3000);
+  }
 }
 
 function showTaskPlaceholder(list) {

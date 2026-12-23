@@ -58,8 +58,13 @@ function doGet(e) {
 function readCalendar_(p) {
   const from = new Date(p.from), to = new Date(p.to);
   if (isNaN(from) || isNaN(to) || to <= from || to - from > 45 * 864e5) return { error: 'bad date range' };
+  const props = PropertiesService.getScriptProperties();
+  const rawList = String(p.calendars || props.getProperty('CALENDAR_IDS') || '');
+  let ids = rawList.split(',').map(function (s) { return s.trim(); }).filter(String).slice(0, 10);
+  if (!ids.length) ids = [CalendarApp.getDefaultCalendar().getId()];
+
   const events = [], errors = [];
-  String(p.calendars || '').split(',').filter(String).slice(0, 10).forEach(function (id) {
+  ids.forEach(function (id) {
     const cal = CalendarApp.getCalendarById(id);
     if (!cal) { errors.push('one calendar was not found in the Google account that runs the script'); return; }
     const day = function (d) { return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd'); };
@@ -73,6 +78,56 @@ function readCalendar_(p) {
     });
   });
   return { events: events, errors: errors };
+}
+
+/* ── Write actions: time-blocking on Calendar + Gmail Drafts only (never sends mail) ── */
+function doPost(e) {
+  const props = PropertiesService.getScriptProperties();
+  const token = props.getProperty('DASHBOARD_TOKEN');
+  let body = {};
+  try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); }
+  catch (err) { return json_({ ok: false, error: 'body is not JSON' }); }
+
+  const provided = String((e && e.parameter && e.parameter.token) || body.token || '');
+  if (!token || provided !== token) {
+    return json_({ ok: false, error: 'unauthorized' });
+  }
+
+  try {
+    if (body.action === 'createEvent') {
+      const title = String(body.title || '').trim().slice(0, 160);
+      const start = new Date(body.start);
+      const end = new Date(body.end);
+      if (!title || isNaN(start) || isNaN(end) || end <= start || (end - start) > 12 * 3600000) {
+        return json_({ ok: false, error: 'invalid event title or time range (max 12h)' });
+      }
+      const ev = CalendarApp.getDefaultCalendar().createEvent(title, start, end, {
+        description: String(body.description || '').slice(0, 1000),
+      });
+      return json_({ ok: true, id: ev.getId(), title: title, start: start.toISOString(), end: end.toISOString() });
+    }
+
+    if (body.action === 'createDraft') {
+      const draftBody = String(body.body || '').trim();
+      const subject = String(body.subject || 'Re: Follow-up').trim().slice(0, 200);
+      const to = String(body.to || '').trim();
+      if (!draftBody) return json_({ ok: false, error: 'draft body is required' });
+      if (body.threadId) {
+        const thread = GmailApp.getThreadById(String(body.threadId));
+        if (thread) {
+          const replyDraft = thread.createDraftReply(draftBody);
+          return json_({ ok: true, draftId: replyDraft.getId(), subject: subject, mode: 'reply-draft' });
+        }
+      }
+      if (!to) return json_({ ok: false, error: 'to or valid threadId is required' });
+      const draft = GmailApp.createDraft(to, subject, draftBody);
+      return json_({ ok: true, draftId: draft.getId(), subject: subject, mode: 'new-draft' });
+    }
+
+    return json_({ ok: false, error: 'unknown action: ' + String(body.action || '') });
+  } catch (err) {
+    return json_({ ok: false, error: String((err && err.message) || err) });
+  }
 }
 
 /** Run once from the editor (▶ Run) so Google asks for permission to read your calendar. */

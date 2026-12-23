@@ -18,7 +18,7 @@ Some APIs refuse calls made straight from a web page (CORS). Then put this small
 
 1. Create a free account at <https://dash.cloudflare.com> → **Workers & Pages** → **Create** → **Hello World** worker.
 2. Click **Edit code**, replace everything with `worker.js` from this folder, **Deploy**.
-3. Worker → **Settings → Variables and Secrets** → add a **Secret** named `GOVEE_KEY` with your Govee key.
+3. Worker → **Settings → Variables and Secrets** → add a **Secret** named `GOVEE_KEY` with your Govee key. Optionally add a **Secret** `DASH_TOKEN` (same pattern as `ana-tuya`) to require an `X-Ana-Token` header on every call.
 4. Copy the worker URL (like `https://govee-relay.yourname.workers.dev`) into **Relay URL** in `setup.html`.
 
 With a relay the key lives in Cloudflare, so you can leave the key field in setup empty.
