@@ -223,18 +223,16 @@ html.eink .rt-toggle.on { background: #000 !important; color: #fff !important; }
 .cal-problem { font-size: .85rem; line-height: 1.4; color: var(--warm, #f59e6b); margin-bottom: .6rem; }
 .cal-problem a { color: inherit; }
 
-/* ── Mode Bar, Co-Pilot Tabs & Wind Down (evening.html) ── */
+/* ── Wind Down (evening.html) ── */
 @media (max-width: 760px), (max-width: 1100px) and (orientation: portrait) {
   .dashboard.evening-grid { display: flex !important; flex-direction: column; height: auto !important; }
-  .mode-chip, .cp-tab, .cp-btn, .ev-pill { min-height: 2.3rem; display: inline-flex; align-items: center; justify-content: center; }
+  .evening-grid .mode-chip, .ev-pill { min-height: 2.3rem; display: inline-flex; align-items: center; justify-content: center; }
 }
-html.eink .mode-chip, html.eink .cp-tab, html.eink .cp-btn, html.eink .cp-block,
-html.eink .cp-workout-day, html.eink .cp-social-box, html.eink .ev-pill,
-html.eink .ev-event, html.eink .ev-social-card, html.eink .ev-btn, html.eink .readiness-pill {
+html.eink .evening-grid .mode-chip, html.eink .ev-pill,
+html.eink .ev-event, html.eink .ev-social-card, html.eink .ev-btn {
   background: #fff !important; color: #000 !important; border: 1px solid #000 !important;
 }
-html.eink .mode-chip.active, html.eink .cp-tab.active, html.eink .ev-pill.selected, html.eink .cp-btn.done {
+html.eink .evening-grid .mode-chip.active, html.eink .ev-pill.selected {
   background: #000 !important; color: #fff !important;
 }
-html.eink .cp-block { border-left: 5px solid #000 !important; }
 
